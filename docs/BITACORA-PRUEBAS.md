@@ -51,3 +51,11 @@ Registro de cada petición durante la creación del entorno de pruebas asistida 
 - Cobertura con `-m "not e2e"` (609 pruebas): total 99 %; sin cubrir: `__init__` 21, 32-34, `controller` 61 (`index`, lo cubrirá el e2e), `config` 97, `models` 99, `repository` 108.
 - Logs: `pytest_integration.log`, `pytest_not_e2e.log` y `pytest_unit.log` en `docs/evidencias/`, sin rutas locales. `instance/` sin cambios.
 - No verificado: que las pruebas detecten errores inyectados (T-05); RNF-08 y la interfaz (e2e, T-06).
+
+### [T-05] Corrección del id fuera de rango, comprobación del oráculo y ejecución completa — 2026-12-14
+- Defecto corregido (RNF-11, hallado por RNF11-03 en T-04): un id ≥ 2⁶³ hacía que sqlite3 lanzara `OverflowError` (500). `controller.py` compara con `MAX_DB_ID = 2**63 - 1` antes de consultar: 404 en las 3 rutas con id y 400 en el `city_id` de `POST /api/alerts`. Las 8 pruebas pasan sin tocarlas. Commit `3f477b1`.
+- `T-04_integration_con_fallos.log` no estaba en `docs/evidencias/`: se guardó con ese nombre la reejecución del usuario de `pytest_integration.log` (8 en rojo), que ya no tenía rutas locales.
+- Oráculo (`70ffa8b`), errores introducidos uno a uno y revertidos con `git restore`: (a) `>` como `>=` → 8 en rojo (RF09-01, RF09-03); (b) caché sin TTL → 14 en rojo (RF05-01/04/05/06, RF10-04, RF04-01, RF12-01/02/04); (c) sin marca `offline` → 10 en rojo (RF10-01/02/03/05/06). Los 3 se detectan: no se añadieron pruebas.
+- Debilidad: con (b), las pruebas de RF-12 fallan por un efecto secundario (cuentan también las 25 lecturas de la llamada a la API), no por la retención. Además, (a) solo lo detectan las unitarias.
+- Ejecución completa `'not e2e'`: 609 en verde, cobertura 99 % (`T-05_not_e2e.log`). Sin cubrir, ninguna línea de prioridad Alta: `_utc_now`, el manejador de log, `index` (e2e), `HOST` vacío, `value_of` con métrica inválida y un `raise` defensivo del repositorio.
+- No verificado: e2e (T-06).
