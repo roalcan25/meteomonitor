@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MeteoMonitor</title>
+</head>
+<body>
+  <header>
+    <h1>MeteoMonitor</h1>
+    {% if demo %}<p><strong>MODO DEMO</strong></p>{% endif %}
+  </header>
+  <main>
+    <p>Página provisional (iteración 1: esqueleto y configuración).</p>
+    <p>Intervalo de refresco configurado: {{ refresh_seconds }} s.</p>
+  </main>
+  <footer>
+    <p>Datos meteorológicos: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Entorno virtual
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Bases de datos SQLite (se crean solas al arrancar)
+instance/
+
+# Variables locales y sistema
+.env
+.DS_Store
