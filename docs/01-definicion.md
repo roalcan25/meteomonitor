@@ -509,12 +509,14 @@ Seis iteraciones, en el orden acordado. Cada una se cierra cuando la compruebas 
 
 ### Iteración 6 — Modo demo (versión mínima) y README
 - **Condición de inicio:** empieza solo cuando el usuario haya verificado la iteración 5. Si no cabe en el plazo, el modo demo se descarta y se documenta como limitación; el README se hace igualmente.
-- **Contenido:** `providers/demo.py` (`DemoWeatherClient`: datos sintéticos deterministas con ciclo diario y ruido acotado; `get_weather` devuelve la lectura actual y 24 h de histórico) y `data/demo_cities.json` (unas 10 ciudades). En `create_app`, selección del proveedor según `METEOMONITOR_DEMO`; `demo.db` es solo otra ruta de BD, sin siembra. Distintivo "MODO DEMO". `README.md` cuyo **camino principal es la ejecución en local**: requisitos, instalación, arranque sin configuración, modo demo y tabla de variables opcionales. El despliegue solo aparece como mención en "Trabajo futuro", sin pasos.
+- **Contenido:** `providers/demo.py` (`DemoWeatherClient`: datos sintéticos deterministas con ciclo diario y ruido acotado; `get_weather` devuelve la lectura actual y 24 h de histórico) y `data/demo_cities.json` (10 ciudades; Sevilla y Dubái con calor alto y Tarifa con viento fuerte, para que se vean las alertas). En `create_app`, selección del proveedor según `METEOMONITOR_DEMO`; `demo.db` es solo otra ruta de BD, sin siembra. Distintivo "MODO DEMO". `README.md` (unas 80 líneas) cuyo **camino principal es la ejecución en local**: instalación, arranque sin configuración, modo demo, tabla de variables, estructura, limitaciones y una línea con el comando de gunicorn. El despliegue solo aparece como mención, sin pasos.
 - **RF:** RF-13.
 - **Comprobación:**
-  - Desconectar el wifi y arrancar con `METEOMONITOR_DEMO=1`. El panel empieza vacío y el distintivo "MODO DEMO" es visible.
-  - Buscar una ciudad del JSON local y añadirla: aparece su tarjeta con datos y la gráfica muestra 24 h. En DevTools → Red no hay peticiones externas.
-  - `instance/meteomonitor.db` no se modifica.
+  - Con el wifi apagado y `METEOMONITOR_DEMO=1`: buscar una ciudad, añadirla y ver datos y gráfica de 24 h.
+  - Con una alerta que se cumple (p. ej. `temperatura > 30` con Sevilla), la tarjeta se marca en rojo; aparece "MODO DEMO".
+  - Modo normal sin cambios (búsqueda y datos reales).
+  - `gunicorn "meteomonitor:create_app()" --workers 1 --threads 4` sirve `/` y `/api/dashboard` con 200.
+  - Clonar en una carpeta nueva y seguir solo el README funciona sin pasos extra.
 
 ### Matriz de trazabilidad (RF → iteración)
 
@@ -545,3 +547,16 @@ Ninguna iteración incluye tareas de despliegue.
   - el servicio se suspende por inactividad, lo que añade huecos al histórico.
 - **Recogida de lecturas con la app cerrada** (tarea programada externa), que ahora se descarta por RNF-03.
 - **Pronóstico de las próximas horas** en la gráfica.
+
+---
+
+## 10. Estado final (2026-12-14)
+
+Las 6 iteraciones están implementadas. Diferencias respecto al diseño inicial, todas validadas por el usuario durante el desarrollo:
+
+- **Proveedor:** `WeatherProvider` tiene `search_cities` (máximo 10 resultados) y `get_weather` (lectura actual y 24 h en una sola llamada), no `get_current` + `get_recent_hourly`.
+- **Rutas:** las ciudades favoritas viven en `/api/cities`, no en `/api/favorites`.
+- **Alertas:** un `city_id` inexistente en una regla da 400. La caché se mide con `fetched_at` y la purga se hace también en cada consulta de `/api/dashboard`.
+- **Gráfica:** solo las últimas 24 h; el selector de 48 h y 7 días queda como mejora futura (RF-07, CU-04).
+- **Modo demo:** versión mínima. RF-14 eliminado; sin favoritas ni reglas precargadas, `demo.db` es solo otra ruta de BD y el proveedor devuelve 24 h de histórico (RF-13).
+- **Pruebas automáticas:** no se generaron (fuera del alcance de esta fase); el diseño con inyección de dependencias las permite.
