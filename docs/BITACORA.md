@@ -191,3 +191,11 @@ Registro de cada petición durante el desarrollo asistido por IA. Una entrada po
 - Git: `main` y `develop` publicados en P-05; P-06 en `feature/p-06-alcance-demo` fusionada en `develop` con `--no-ff`; P-07 en `feature/p-07-iteracion-4`, sin fusionar. No hay `gh`, así que no se abrieron PRs.
 - Problemas: `git merge -F -` falló y la rama de P-07 nació sin P-06; se rehízo antes de escribir código. Mi entrada P-06 no traía ID en tu mensaje y se numeró por orden.
 - Verificación (API real, curl y sqlite3): los 7 criterios, 400/404 de reglas e histórico, ciudad sin datos, caducidad real de la caché y cascada de reglas; sin trazas. No verificado: gunicorn, concurrencia y la caché con el TTL real de 10 min.
+
+### [P-08] Iteración 5 — interfaz web — 2026-12-14
+- Objetivo: página única en español (buscador, panel de tarjetas, gráfica de 24 h, alertas, refresco automático) en HTML, CSS y JS sin librerías, salvo Chart.js local.
+- Archivos: `templates/index.html`, `static/css/app.css`, `static/js/app.js`, `static/vendor/chart.umd.min.js` (Chart.js 4.6.2, MIT), `controller.py` (`index` sin parámetros) y `docs/01-definicion.md`.
+- Decisiones: Chart.js 4.6.2 y no la 4.6.3 (publicada hace 8 días); gráfica solo de 24 h, el selector de 48 h/7 d pasa a mejora futura (RF-07 y CU-04); icono `data:,` para que no haya un 404 de favicon en la consola; `refresh()` encola una segunda pasada si llega una acción durante un refresco; `confirm()` nativo al eliminar una ciudad (CU-02); el badge demo sale de `/api/status`.
+- Git: el PR #1 de P-07 se fusionó en `main` y no en `develop`; `develop` se avanzó a `main` con fast-forward y P-08 parte de ahí.
+- Problemas: la primera versión de `refresh()` descartaba las acciones hechas durante un refresco, y faltaba el icono; ambos se corrigieron antes de probar. jsdom 27 pidió `--experimental-require-module` con Node 22.11 (solo afecta a la prueba temporal).
+- Verificación: sintaxis JS, assets servidos (200) y sin CDN; la página real ejecutada con jsdom contra el servidor (Chart.js real con canvas simulado) cubre los 7 criterios en 3 escenarios, todos PASS, sin errores de consola. No verificado en navegador real: aspecto y CSS (borde rojo, móvil), dibujo de la gráfica, `confirm()` y la consola de Chrome.

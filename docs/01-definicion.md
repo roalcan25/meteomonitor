@@ -45,7 +45,7 @@ La app está pensada para **no romperse**:
 | RF-04 | Mostrar el tiempo actual de cada favorita: temperatura, sensación térmica, humedad, viento y estado del cielo. | Alta | Cada tarjeta del panel muestra los 5 datos con sus unidades (°C, %, km/h) y el estado en texto en español, traducido del código WMO. |
 | RF-05 | Refrescar el panel automáticamente. | Alta | El navegador vuelve a pedir `/api/dashboard` cada `METEOMONITOR_REFRESH_SECONDS` (300 s por defecto) sin recargar la página. El servidor no llama a la API externa para una ciudad si su última lectura tiene menos de `METEOMONITOR_CACHE_TTL_SECONDS` (600 s por defecto). Se comprueba con el campo `source` de la respuesta (`cache` o `api`). |
 | RF-06 | Guardar en SQLite cada lectura obtenida de la API. | Alta | Cada lectura nueva queda en la tabla `readings`. Al añadir una favorita se cargan sus últimas 24 h por horas (`past_days=1`), así que justo después de añadirla tiene al menos 20 lecturas. |
-| RF-07 | Mostrar una gráfica del histórico de temperatura de una ciudad. | Alta | Al seleccionar una favorita se dibuja con Chart.js la temperatura frente al tiempo, con lecturas leídas de SQLite. Hay un selector de 24 h, 48 h y 7 días. El eje temporal usa la hora local de la ciudad. |
+| RF-07 | Mostrar una gráfica del histórico de temperatura de una ciudad. | Alta | Al seleccionar una favorita se dibuja con Chart.js la temperatura frente al tiempo, con lecturas leídas de SQLite. La gráfica muestra las últimas 24 h (el selector de 48 h y 7 días queda como mejora futura). El eje temporal usa la hora local de la ciudad. |
 | RF-08 | Gestionar reglas de alerta: crear, listar y eliminar. | Alta | Una regla tiene métrica (`temperature`, `apparent_temperature`, `humidity`, `wind_speed`), operador (`>`, `>=`, `<`, `<=`), umbral numérico y, de forma opcional, una ciudad (si no tiene ciudad, es global). Si algún valor no es válido, la respuesta es 400. |
 | RF-09 | Marcar visualmente las alertas activas en el panel. | Alta | Si la lectura mostrada de una ciudad cumple una regla aplicable (global o de esa ciudad), la tarjeta aparece resaltada y lista el texto de cada regla cumplida, p. ej. "Temperatura > 30 °C". |
 | RF-10 | Resiliencia: si la API no responde, se muestran los últimos datos guardados. | Alta | Con la API inaccesible (sin red o con una URL base inválida), `/api/dashboard` responde 200 y cada ciudad con datos guardados se muestra con el aviso "Sin conexión, datos de HH:MM" (hora local de la ciudad). Las ciudades sin ningún dato muestran "Sin datos disponibles". No se produce ningún error 500. |
@@ -91,7 +91,7 @@ La app está pensada para **no romperse**:
 | CU-01 | Buscar y añadir una ciudad favorita | 1. El usuario escribe un nombre. 2. El sistema muestra hasta 10 coincidencias. 3. El usuario pulsa "Añadir" en una. 4. El sistema la guarda, carga sus últimas 24 h y la muestra en el panel. | 2a. No hay resultados: se muestra "Sin resultados". 2b. La API no responde: aviso de sin conexión. 4a. Ya era favorita: aviso "Ya está en favoritas". 4b. Falla la carga de las 24 h: la ciudad se guarda igualmente y el histórico se irá llenando. | RF-01, RF-02, RF-06, RF-11 |
 | CU-02 | Eliminar una ciudad favorita | 1. El usuario pulsa "Eliminar" en una tarjeta. 2. El sistema pide confirmación. 3. Borra la ciudad, sus lecturas y sus reglas específicas. | 2a. El usuario cancela y no se borra nada. | RF-03 |
 | CU-03 | Consultar el panel | 1. El usuario abre la app. 2. El sistema muestra una tarjeta por favorita con el tiempo actual y las alertas activas. 3. Cada *N* minutos el navegador vuelve a pedir los datos y actualiza las tarjetas. | 2a. No hay favoritas: se muestra una invitación a buscar una ciudad. | RF-04, RF-05, RF-09 |
-| CU-04 | Ver el histórico de temperatura | 1. El usuario selecciona una ciudad. 2. El sistema dibuja la gráfica de las últimas 24 h. 3. El usuario puede cambiar a 48 h o 7 días. | 2a. Hay menos de 2 lecturas: se muestra "Histórico insuficiente". | RF-07 |
+| CU-04 | Ver el histórico de temperatura | 1. El usuario selecciona una ciudad. 2. El sistema dibuja la gráfica de las últimas 24 h. 3. (Mejora futura) El usuario puede cambiar a 48 h o 7 días. | 2a. Hay menos de 2 lecturas: se muestra "Histórico insuficiente". | RF-07 |
 | CU-05 | Gestionar alertas | 1. El usuario elige métrica, operador, umbral y, si quiere, una ciudad. 2. El sistema valida y guarda la regla. 3. Las tarjetas afectadas se marcan en el siguiente refresco (o al momento). 4. El usuario puede eliminar reglas de la lista. | 2a. Hay datos no válidos: se muestra un mensaje de error y no se guarda. | RF-08, RF-09 |
 | CU-06 | Consultar sin conexión | 1. Durante un refresco la API no responde. 2. El sistema devuelve la última lectura guardada de cada ciudad. 3. La tarjeta muestra "Sin conexión, datos de HH:MM". 4. Cuando vuelve la conexión, el aviso desaparece en el siguiente refresco. | 2a. Una ciudad no tiene datos guardados: se muestra "Sin datos disponibles". | RF-10 |
 | CU-07 | Presentar la app en modo demo | 1. Se arranca con `METEOMONITOR_DEMO=1`. 2. El sistema crea `demo.db` vacía. 3. El usuario busca una ciudad del JSON local y la añade; el sistema guarda su lectura actual y 24 h de histórico sintético. 4. La app funciona igual que en modo normal, con el distintivo "MODO DEMO" y sin red. | — | RF-13 |
@@ -497,14 +497,15 @@ Seis iteraciones, en el orden acordado. Cada una se cierra cuando la compruebas 
   - `/api/cities/<id>/history?hours=24` → lecturas ordenadas por hora, en tiempo Unix.
 
 ### Iteración 5 — Interfaz web con gráfica
-- **Contenido:** `index.html`, `app.css`, `app.js` y Chart.js en `static/vendor/`. Incluye buscador, tarjetas, marcado de alertas, aviso "Sin conexión, datos de HH:MM", formulario y lista de reglas, gráfica con selector de 24 h/48 h/7 d, *polling* según `/api/status` y pie con la atribución a Open-Meteo.
+- **Contenido:** `index.html`, `app.css`, `app.js` y Chart.js en `static/vendor/`. Incluye buscador, tarjetas, marcado de alertas, aviso "Sin conexión, datos de HH:MM", formulario y lista de reglas, gráfica de 24 h (sin selector de rango), *polling* según `/api/status` y pie con la atribución a Open-Meteo. HTML, un CSS y un JS sin librerías; Chart.js 4.6.2 servido desde `static/vendor/`.
 - **RF:** RF-01…RF-11 desde la interfaz; RNF-09, RNF-10, RNF-11 y RNF-13.
 - **Comprobación (en el navegador):**
-  - Buscar y añadir 2 ciudades, ver las tarjetas y abrir la gráfica.
-  - Crear una alerta y ver la tarjeta resaltada.
-  - Con `METEOMONITOR_REFRESH_SECONDS=30`, ver en DevTools → Red que `/api/dashboard` se repite.
-  - Desconectar el wifi y esperar a que caduque el TTL → aparece el aviso de sin conexión.
-  - En la pestaña Red no aparece ninguna petición a un CDN.
+  - Buscar «Valencia», añadirla y ver su tarjeta con datos reales; pulsarla y ver la gráfica de 24 h.
+  - Crear una regla que se cumple (`temperatura > -50`): la tarjeta se marca en rojo; al borrarla, la marca desaparece.
+  - Con `METEOMONITOR_REFRESH_SECONDS=10`, el panel se actualiza solo sin perder la gráfica seleccionada.
+  - Con `METEOMONITOR_FORECAST_URL=http://127.0.0.1:9/x` y `METEOMONITOR_CACHE_TTL_SECONDS=1` aparece «Sin conexión, datos de HH:MM».
+  - Eliminar la ciudad la quita del panel y de la gráfica.
+  - Consola del navegador sin errores y sin peticiones a ningún CDN.
 
 ### Iteración 6 — Modo demo (versión mínima) y README
 - **Condición de inicio:** empieza solo cuando el usuario haya verificado la iteración 5. Si no cabe en el plazo, el modo demo se descarta y se documenta como limitación; el README se hace igualmente.

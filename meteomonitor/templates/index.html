@@ -4,18 +4,81 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MeteoMonitor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
 <body>
-  <header>
+  <header class="site-header">
     <h1>MeteoMonitor</h1>
-    {% if demo %}<p><strong>MODO DEMO</strong></p>{% endif %}
+    <span id="demo-badge" class="badge" hidden>MODO DEMO</span>
   </header>
+
   <main>
-    <p>Página provisional (iteración 1: esqueleto y configuración).</p>
-    <p>Intervalo de refresco configurado: {{ refresh_seconds }} s.</p>
+    <p id="message" class="message" role="status" hidden></p>
+
+    <section aria-labelledby="search-title">
+      <h2 id="search-title">Buscar ciudad</h2>
+      <form id="search-form" class="row">
+        <label class="sr-only" for="search-input">Nombre de la ciudad</label>
+        <input id="search-input" type="search" placeholder="Nombre de la ciudad" minlength="2" maxlength="100" required autocomplete="off">
+        <button type="submit">Buscar</button>
+      </form>
+      <p id="search-note" class="muted" hidden></p>
+      <ul id="search-results" class="list"></ul>
+    </section>
+
+    <section aria-labelledby="panel-title">
+      <div class="section-head">
+        <h2 id="panel-title">Panel</h2>
+        <span id="updated" class="muted"></span>
+      </div>
+      <div id="cards" class="cards"></div>
+      <p id="cards-empty" class="muted" hidden>No hay ciudades favoritas. Busca una ciudad y pulsa «Añadir».</p>
+    </section>
+
+    <section id="chart-section" aria-labelledby="chart-title" hidden>
+      <h2 id="chart-title">Temperatura</h2>
+      <p id="chart-note" class="muted" hidden>Histórico insuficiente: aún hay menos de 2 lecturas guardadas.</p>
+      <div class="chart-box"><canvas id="chart" aria-label="Gráfica de temperatura de las últimas 24 horas" role="img"></canvas></div>
+    </section>
+
+    <section aria-labelledby="alerts-title">
+      <h2 id="alerts-title">Alertas</h2>
+      <form id="alert-form" class="row">
+        <label>Métrica
+          <select id="alert-metric">
+            <option value="temperature">Temperatura (°C)</option>
+            <option value="apparent_temperature">Sensación térmica (°C)</option>
+            <option value="humidity">Humedad (%)</option>
+            <option value="wind_speed">Viento (km/h)</option>
+          </select>
+        </label>
+        <label>Operador
+          <select id="alert-operator">
+            <option value=">">&gt;</option>
+            <option value=">=">&ge;</option>
+            <option value="&lt;">&lt;</option>
+            <option value="&lt;=">&le;</option>
+          </select>
+        </label>
+        <label>Umbral
+          <input id="alert-threshold" type="number" step="any" required>
+        </label>
+        <label>Ciudad
+          <select id="alert-city"><option value="">Todas las ciudades</option></select>
+        </label>
+        <button type="submit">Crear alerta</button>
+      </form>
+      <ul id="rules" class="list"></ul>
+      <p id="rules-empty" class="muted" hidden>No hay reglas de alerta.</p>
+    </section>
   </main>
-  <footer>
+
+  <footer class="site-footer">
     <p>Datos meteorológicos: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>
   </footer>
+
+  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>
