@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import operator
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -37,8 +38,21 @@ WMO_TEXTS: dict[int, str] = {
     99: "Tormenta con granizo fuerte",
 }
 
-# Métricas de una lectura que pueden usarse en reglas de alerta (iteración 4).
-METRICS = ("temperature", "apparent_temperature", "humidity", "wind_speed")
+# Métricas de una lectura que pueden usarse en reglas de alerta: nombre → (etiqueta, unidad).
+METRICS: dict[str, tuple[str, str]] = {
+    "temperature": ("Temperatura", "°C"),
+    "apparent_temperature": ("Sensación térmica", "°C"),
+    "humidity": ("Humedad", "%"),
+    "wind_speed": ("Viento", "km/h"),
+}
+
+# Operadores de comparación permitidos en las reglas de alerta.
+OPERATORS = {
+    ">": operator.gt,
+    ">=": operator.ge,
+    "<": operator.lt,
+    "<=": operator.le,
+}
 
 
 @dataclass
@@ -65,6 +79,8 @@ class Reading:
 
     ``observed_at`` es un datetime con zona horaria UTC. ``source`` indica si
     viene de la lectura actual (``current``) o del histórico por horas (``hourly``).
+    ``fetched_at`` es el momento en que se obtuvo de la API (solo en lecturas
+    guardadas); sirve para saber si la caché sigue vigente.
     """
 
     observed_at: datetime
@@ -75,6 +91,7 @@ class Reading:
     weather_code: int
     source: str = "current"
     city_id: int | None = None
+    fetched_at: datetime | None = None
 
     def value_of(self, metric: str) -> float:
         """Valor de una métrica por nombre (para evaluar alertas)."""
@@ -85,3 +102,42 @@ class Reading:
     def weather_text(self) -> str:
         """Estado del cielo en español a partir del código WMO."""
         return WMO_TEXTS.get(self.weather_code, "Condición desconocida")
+
+
+@dataclass
+class AlertRule:
+    """Regla de alerta por umbral, p. ej. «temperatura > 30 °C».
+
+    Sin ``city_id`` es global (se aplica a todas las ciudades); con ``city_id``
+    solo se aplica a esa ciudad. Lanza ``ValueError`` (en español) si la métrica
+    o el operador no son válidos.
+    """
+
+    metric: str
+    operator: str
+    threshold: float
+    city_id: int | None = None
+    id: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.metric not in METRICS:
+            raise ValueError(
+                f"La métrica {self.metric!r} no es válida. Valores permitidos: {', '.join(METRICS)}."
+            )
+        if self.operator not in OPERATORS:
+            raise ValueError(
+                f"El operador {self.operator!r} no es válido. Valores permitidos: {', '.join(OPERATORS)}."
+            )
+
+    def applies_to(self, city_id: int) -> bool:
+        """``True`` si la regla es global o es de esta ciudad."""
+        return self.city_id is None or self.city_id == city_id
+
+    def is_triggered(self, reading: Reading) -> bool:
+        """``True`` si la lectura cumple la condición de la regla (la alerta salta)."""
+        return OPERATORS[self.operator](reading.value_of(self.metric), self.threshold)
+
+    def describe(self) -> str:
+        """Texto legible, p. ej. 'Temperatura > 30 °C'."""
+        label, unit = METRICS[self.metric]
+        return f"{label} {self.operator} {self.threshold:g} {unit}"

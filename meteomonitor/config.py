@@ -21,7 +21,6 @@ DEFAULTS: dict[str, str] = {
     "DB_PATH": "instance/meteomonitor.db",
     "DEMO": "0",
     "DEMO_DB_PATH": "instance/demo.db",
-    "DEMO_FAIL": "0",
     "REFRESH_SECONDS": "300",
     "CACHE_TTL_SECONDS": "600",
     "RETENTION_DAYS": "7",
@@ -44,7 +43,6 @@ class Config:
     db_path: Path
     demo: bool
     demo_db_path: Path
-    demo_fail: bool
     refresh_seconds: int
     cache_ttl_seconds: int
     retention_days: int
@@ -71,7 +69,6 @@ class Config:
             db_path=_path(e, "DB_PATH"),
             demo=_boolean(e, "DEMO"),
             demo_db_path=_path(e, "DEMO_DB_PATH"),
-            demo_fail=_boolean(e, "DEMO_FAIL"),
             refresh_seconds=_integer(e, "REFRESH_SECONDS", 10, 86_400),
             cache_ttl_seconds=_integer(e, "CACHE_TTL_SECONDS", 0, 86_400),
             retention_days=_integer(e, "RETENTION_DAYS", 1, 365),

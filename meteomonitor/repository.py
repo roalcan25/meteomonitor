@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-from .models import City, Reading
+from .models import AlertRule, City, Reading
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS cities (
@@ -55,12 +55,7 @@ CREATE TABLE IF NOT EXISTS alert_rules (
 
 
 class ReadingRepository:
-    """Acceso a la base de datos SQLite de MeteoMonitor.
-
-    Iteración 3: ciudades y guardado de lecturas. Las consultas de lecturas y
-    las reglas de alerta se añaden en la iteración 4 (la tabla ``alert_rules``
-    ya se crea ahora).
-    """
+    """Acceso a la base de datos SQLite de MeteoMonitor (ciudades, lecturas y reglas)."""
 
     def __init__(self, db_path: str | Path) -> None:
         self._db_path = Path(db_path)
@@ -149,7 +144,12 @@ class ReadingRepository:
     # --- Lecturas ----------------------------------------------------------
 
     def save_readings(self, city_id: int, readings: list[Reading], fetched_at: datetime) -> int:
-        """Guarda lecturas ignorando las ya existentes (mismo instante). Devuelve las nuevas."""
+        """Guarda lecturas; si ya existe una del mismo instante la actualiza.
+
+        Actualizar (en vez de ignorar) mantiene al día ``fetched_at`` cuando la API
+        repite la misma observación, que es lo que usa la caché. Devuelve cuántas
+        filas se escribieron (nuevas o actualizadas).
+        """
         rows = [
             (
                 city_id,
@@ -166,14 +166,99 @@ class ReadingRepository:
         ]
         with self._connect() as conn:
             cursor = conn.executemany(
-                "INSERT OR IGNORE INTO readings (city_id, observed_at, temperature, "
+                "INSERT INTO readings (city_id, observed_at, temperature, "
                 "apparent_temperature, humidity, wind_speed, weather_code, source, fetched_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (city_id, observed_at) DO UPDATE SET "
+                "temperature = excluded.temperature, "
+                "apparent_temperature = excluded.apparent_temperature, "
+                "humidity = excluded.humidity, wind_speed = excluded.wind_speed, "
+                "weather_code = excluded.weather_code, source = excluded.source, "
+                "fetched_at = excluded.fetched_at",
                 rows,
             )
         return cursor.rowcount
 
+    def get_latest_reading(self, city_id: int) -> Reading | None:
+        """Última lectura (por instante de observación) de una ciudad, o ``None``."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM readings WHERE city_id = ? ORDER BY observed_at DESC LIMIT 1",
+                (city_id,),
+            ).fetchone()
+        return self._to_reading(row) if row else None
+
+    def get_readings_since(self, city_id: int, since: datetime) -> list[Reading]:
+        """Lecturas de una ciudad desde ``since`` (incluido), de más antigua a más reciente."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM readings WHERE city_id = ? AND observed_at >= ? ORDER BY observed_at",
+                (city_id, int(since.timestamp())),
+            ).fetchall()
+        return [self._to_reading(row) for row in rows]
+
+    def purge_readings_before(self, cutoff: datetime) -> int:
+        """Borra las lecturas anteriores a ``cutoff`` de todas las ciudades. Devuelve cuántas."""
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "DELETE FROM readings WHERE observed_at < ?", (int(cutoff.timestamp()),)
+            )
+        return cursor.rowcount
+
+    # --- Reglas de alerta ----------------------------------------------------
+
+    def add_rule(self, rule: AlertRule, created_at: datetime) -> AlertRule:
+        """Inserta una regla y la devuelve con su ``id``."""
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "INSERT INTO alert_rules (city_id, metric, operator, threshold, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (rule.city_id, rule.metric, rule.operator, rule.threshold, int(created_at.timestamp())),
+            )
+            new_id = cursor.lastrowid
+        return AlertRule(
+            id=new_id,
+            metric=rule.metric,
+            operator=rule.operator,
+            threshold=rule.threshold,
+            city_id=rule.city_id,
+        )
+
+    def list_rules(self) -> list[AlertRule]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM alert_rules ORDER BY id").fetchall()
+        return [
+            AlertRule(
+                id=row["id"],
+                metric=row["metric"],
+                operator=row["operator"],
+                threshold=row["threshold"],
+                city_id=row["city_id"],
+            )
+            for row in rows
+        ]
+
+    def delete_rule(self, rule_id: int) -> bool:
+        """Borra una regla. ``False`` si no existe."""
+        with self._connect() as conn:
+            cursor = conn.execute("DELETE FROM alert_rules WHERE id = ?", (rule_id,))
+        return cursor.rowcount > 0
+
     # --- Auxiliares ----------------------------------------------------------
+
+    @staticmethod
+    def _to_reading(row: sqlite3.Row) -> Reading:
+        return Reading(
+            city_id=row["city_id"],
+            observed_at=datetime.fromtimestamp(row["observed_at"], tz=timezone.utc),
+            temperature=row["temperature"],
+            apparent_temperature=row["apparent_temperature"],
+            humidity=row["humidity"],
+            wind_speed=row["wind_speed"],
+            weather_code=row["weather_code"],
+            source=row["source"],
+            fetched_at=datetime.fromtimestamp(row["fetched_at"], tz=timezone.utc),
+        )
 
     @staticmethod
     def _to_city(row: sqlite3.Row) -> City:
