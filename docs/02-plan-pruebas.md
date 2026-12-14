@@ -4,6 +4,7 @@
 > Fuente de verdad: [01-definicion.md](01-definicion.md) (RF, RNF, criterios de aceptación y casos de uso).
 > El resultado esperado de cada caso sale del requisito; el código solo se usa para saber cómo invocar cada parte.
 > Si una prueba falla porque el código no cumple el requisito, no se adapta la prueba: se informa y decide el usuario.
+> Revisado en T-02: RNF-11 sube a Alta, RF-04 a Media, se elimina RNF08-01 (fuera del alcance) y se añade el caso de CU-03 2a (RF05-08 y RF05-09).
 
 ---
 
@@ -17,15 +18,14 @@
 | **Alta** | Alta, duplicado y baja de favoritas (con borrado en cascada) | RF-02, RF-03 | Integridad de datos: duplicados, lecturas o reglas huérfanas tras borrar una ciudad. |
 | **Alta** | Persistencia de lecturas y carga inicial de 24 h | RF-06 | Sin lecturas no hay histórico, caché ni modo sin conexión. Riesgo de duplicar lecturas del mismo instante. |
 | **Alta** | Búsqueda de ciudades y validación de `q` | RF-01 | Puerta de entrada de la app; contiene casos límite de longitud. |
+| **Alta** | Validación de entradas y SQL parametrizado | RNF-11 | Una entrada inválida en cualquier ruta (ciudades, alertas, `hours`, `q`) nunca debe dar 500: es el contrato con el frontend y la seguridad básica, y se prueba barato con `parametrize`. *(Sube de Media a Alta en T-02.)* |
 | **Media** | Retención del histórico (purga de más de 7 días) | RF-12 | Un error de frontera borra datos recientes (irrecuperable) o deja crecer la BD. Impacto menor en el uso diario. |
 | **Media** | Búsqueda sin conexión (503) | RF-11 | Error controlado; el resto de la app debe seguir funcionando. |
 | **Media** | Histórico para la gráfica (`/history`) | RF-07 | Validación de `hours` y orden de las lecturas; el dibujo lo hace Chart.js. |
 | **Media** | Modo demo sin red | RF-13 | Es el modo en que se presenta la app y en el que corren las pruebas de interfaz. |
 | **Media** | Configuración por entorno y BD autocreada | RNF-01, RNF-04 | Si falla, la app no arranca. Ya se verificó a mano en el desarrollo. |
-| **Media** | Validación de entradas y SQL parametrizado | RNF-11 | Seguridad básica; las entradas inválidas deben dar 400, nunca 500. |
-| **Baja** | Formato del tiempo actual (5 datos y texto WMO) | RF-04 | Error visible y fácil de detectar a simple vista. |
+| **Media** | Formato del tiempo actual (5 datos y texto WMO) | RF-04 | Un código WMO poco frecuente mal traducido pasaría desapercibido, pero no es lógica de negocio. *(Sube de Baja a Media en T-02.)* |
 | **Baja** | Refresco automático del navegador | RF-05 (cliente) | Lo hace `setInterval`; difícil de romper sin notarlo. |
-| **Baja** | Rendimiento del panel con caché | RNF-08 | Una sola persona en local; margen amplio (500 ms). |
 | **Baja** | Atribución, frontend sin CDN | RNF-13, RNF-09 | Requisitos de licencia y de despliegue; se comprueban de paso en el e2e. |
 
 ---
@@ -46,6 +46,7 @@
 |-----|---------|
 | La API real de Open-Meteo (contrato, disponibilidad, latencia) | Las pruebas no pueden usar la red. Se simulan sus respuestas, incluidas las rotas y el 429. |
 | RNF-02 (gunicorn) y RNF-03 (sin procesos en segundo plano) | Son propiedades de diseño y de despliegue. RNF-02 se verificó a mano en P-09; RNF-03 se comprueba revisando el código. |
+| RNF-08 (panel en < 500 ms con 10 favoritas en caché) | Una prueba de tiempo en local es frágil (depende de la máquina y de su carga) y aporta poco con un solo usuario. *(Eliminada del plan en T-02.)* |
 | RNF-05 (diseño testeable) | No se prueba aparte: las propias fixtures, que inyectan proveedor, repositorio y reloj, lo demuestran. |
 | RNF-12 (dependencias mínimas) y RNF-14 (PEP 8, capas) | Se comprueban por inspección; no hay linter en el alcance. |
 | RNF-10 (aspecto visual y diseño *responsive*) | No se hacen pruebas visuales ni de varios tamaños de pantalla. El idioma y las unidades sí se comprueban. |
@@ -74,8 +75,10 @@
 
 ```
 tests/
-├── conftest.py          # fixtures comunes y bloqueo de red
-├── fakes.py             # FakeWeatherProvider, FakeClock, FakeSession (sin lógica de la app)
+├── conftest.py          # fixtures comunes, marcadores por carpeta y guardas (red e instance/)
+├── network_guard.py     # bloqueo de red: NetworkGuard y NetworkBlockedError
+├── fakes.py             # FakeWeatherProvider, FakeClock, FakeSession (sin lógica de la app) y constructores de datos
+├── __init__.py          # (también en unit/, integration/ y e2e/, para poder importar tests.fakes)
 ├── unit/
 ├── integration/
 └── e2e/
@@ -91,17 +94,17 @@ Configuración de pytest con `testpaths = tests`, los marcadores `unit`, `integr
 | `fake_clock` | Reloj controlable: devuelve un `datetime` UTC fijo (2026-12-14 12:00:00 UTC) y tiene `advance(seconds=...)`. Se inyecta como `now`. |
 | `fake_provider` | `FakeWeatherProvider(WeatherProvider)`: devuelve ciudades y lecturas programadas, puede lanzar `ConnectionError` cuando se le pide y **cuenta las llamadas** a `search_cities` y `get_weather` (y guarda el `limit` recibido). |
 | `fake_session` | Sesión HTTP falsa para `OpenMeteoClient`: devuelve respuestas programadas (código, JSON o texto) o lanza excepciones de `requests` (timeout, conexión). Guarda los parámetros y el `timeout` de cada `get`. |
-| `test_config` | `Config.from_env({...})` con un diccionario propio (no lee `os.environ`): BD en `tmp_path`, TTL 600 s, retención 7 días y URLs de API a `http://127.0.0.1:9/` por si algo se escapara. |
+| `test_config` / `make_config` | `Config.from_env({...})` con un diccionario propio (no lee `os.environ`): BD en `tmp_path`, TTL 600 s, retención 7 días y URLs de API a `http://127.0.0.1:9/` por si algo se escapara. `make_config(CACHE_TTL_SECONDS="60")` devuelve otra con valores cambiados. |
 | `repository` | `ReadingRepository` sobre una BD en `tmp_path`, con el esquema creado. |
-| `app` / `client` | `create_app(test_config, provider=fake_provider, now=fake_clock.now)` y su `test_client()`. |
+| `app` / `client` / `make_app` | `create_app(test_config, provider=fake_provider, repository=repository, now=fake_clock.now)` y su `test_client()`. `make_app(config=..., provider=...)` crea otra con otras piezas. |
 | `demo_server` (e2e) | `create_app` en modo demo con `DEMO_DB_PATH` en `tmp_path`, servida con `werkzeug.serving.make_server` en `127.0.0.1` y un puerto libre, dentro de un hilo; se para al terminar. Reloj fijo a media tarde para que los datos sintéticos de Sevilla superen 30 °C (ver §7). |
 
 **Cómo se impide el acceso a la red y a `instance/`:**
-1. **Fixture `autouse` en `tests/conftest.py`** que parchea `socket.socket.connect`, `connect_ex` y `socket.create_connection`: cualquier conexión a una dirección distinta de `127.0.0.1`, `::1` o `localhost` lanza un error que hace fallar la prueba. Unitarias e integración no deberían abrir ninguna conexión; el e2e solo usa el servidor local.
+1. **Fixture `autouse` en `tests/conftest.py`** (lógica en `tests/network_guard.py`) que parchea `socket.socket.connect`, `connect_ex` y `socket.getaddrinfo` (por ahí pasan `create_connection`, `requests` y `urllib3`): cualquier conexión o resolución de nombre hacia un host distinto de `127.0.0.1`, `::1` o `localhost` lanza `NetworkBlockedError` **y queda anotada**; al terminar, la fixture hace fallar la prueba si hay algún intento anotado, aunque el código lo haya escondido con un `except`. Unitarias e integración no deberían abrir ninguna conexión; el e2e solo usa el servidor local.
 2. **Ningún `OpenMeteoClient` con sesión real** en las pruebas: se usa `fake_provider` o `fake_session`.
 3. **Navegador:** `context.route("**/*")` aborta toda petición que no vaya a `127.0.0.1` y la apunta en una lista; cada prueba e2e comprueba al final que la lista está vacía.
-4. **BD:** todas las rutas de BD apuntan a `tmp_path`. Una fixture de sesión guarda la fecha de modificación de `instance/*.db` al empezar y falla si cambia al terminar.
-5. Una prueba de control comprueba que el bloqueo funciona (conectar a una IP externa falla).
+4. **BD:** todas las rutas de BD apuntan a `tmp_path`. Una fixture de sesión guarda el nombre, la fecha de modificación y el tamaño de los archivos de `instance/` al empezar y falla si algo cambia al terminar (archivos nuevos, borrados o modificados).
+5. Pruebas de control (`tests/unit/test_bloqueo_red.py`): una IP externa, un nombre externo y `requests` a la API real quedan bloqueados, y `127.0.0.1` sigue permitido. Además, `tests/unit/test_fakes.py` comprueba los propios dobles.
 
 ---
 
@@ -170,7 +173,7 @@ Tipos: **U** = unitaria, **I** = integración, **E** = interfaz (Playwright). Pr
 | RF03-03 | `DELETE` de un id inexistente, y repetir el borrado | I | 404 con `{"error": ...}`. |
 | RF03-04 | Eliminar en la interfaz aceptando la confirmación (CU-02) | E | La tarjeta desaparece del panel. |
 
-### RF-04 · Tiempo actual (Baja)
+### RF-04 · Tiempo actual (Media)
 
 | ID | Caso | Tipo | Resultado esperado |
 |----|------|------|--------------------|
@@ -189,6 +192,8 @@ Tipos: **U** = unitaria, **I** = integración, **E** = interfaz (Playwright). Pr
 | RF05-05 | La caché se mide con `fetched_at`, no con `observed_at` (§5.3) | I | Lectura con `observed_at` antiguo pero `fetched_at` reciente → `cache`. |
 | RF05-06 | `METEOMONITOR_CACHE_TTL_SECONDS=60` | I | Con 59 s → `cache`; con 60 s → `api`. |
 | RF05-07 | `/api/status` | I | `refresh_seconds` 300 por defecto y el valor configurado si se cambia. |
+| RF05-08 | `GET /api/dashboard` sin favoritas (CU-03, flujo 2a) | I | 200 con `[]`; el proveedor no recibe ninguna llamada. |
+| RF05-09 | Panel vacío en la interfaz (CU-03, flujo 2a) | E | Se muestra la invitación «No hay ciudades favoritas. Busca una ciudad y pulsa «Añadir»». |
 
 ### RF-06 · Persistencia de lecturas (Alta)
 
@@ -276,9 +281,9 @@ Tipos: **U** = unitaria, **I** = integración, **E** = interfaz (Playwright). Pr
 | RNF01-04 | RNF-01 | Ruta de BD relativa | U | Se resuelve respecto a la carpeta `app/`, no al directorio actual. |
 | RNF01-05 | RNF-01 | `wsgi.main()` con una variable no válida | I | Devuelve 1 sin arrancar el servidor. |
 | RNF04-01 | RNF-04 (Media) | `create_app` con una ruta de BD en un directorio que no existe | I | Crea el directorio y las tablas `cities`, `readings` y `alert_rules`; una segunda llamada no falla. |
-| RNF08-01 | RNF-08 (Baja) | 10 favoritas, todas en caché | I | `/api/dashboard` responde en < 500 ms. |
 | RNF09-01 | RNF-09 (Baja) | Carga de la página | E | Todas las peticiones van al mismo origen; Chart.js sale de `/static/vendor/`. |
-| RNF11-01 | RNF-11 (Media) | Ciudad con nombre `x'); DROP TABLE cities;--` | I | Se guarda literal y las tablas siguen intactas. |
+| RNF11-01 | RNF-11 (Alta) | Ciudad con nombre `x'); DROP TABLE cities;--` | I | Se guarda literal y las tablas siguen intactas. |
+| RNF11-03 | RNF-11 | `parametrize` sobre todas las rutas con entradas inválidas: `POST /api/cities` y `POST /api/alerts` (no JSON, lista, `null`, campos ausentes, tipos erróneos, textos de 121 caracteres, NaN e infinitos, valores fuera de rango), `GET /history?hours=` (`0`, `169`, `-1`, `abc`, vacío, `1.5`), `GET /search?q=` (vacío, 1 y 101 caracteres), ids inexistentes y ruta con id no numérico | I | Respuesta 4xx en todos los casos y **ninguna 5xx**. Las rutas que valida la app responden `{"error": ...}` en español; las de enrutado de Flask (id no numérico, método no permitido) solo se exige el 4xx. |
 | RNF11-02 | RNF-11 | Ciudad con nombre `<b>x</b>` añadida por la API | E | La tarjeta muestra el texto literal, sin interpretar HTML. |
 | RNF13-01 | RNF-13 (Baja) | Pie de página | E | «Datos meteorológicos: Open-Meteo.com» con enlace a `https://open-meteo.com/`. |
 | E2E-CON | RNF-10, RF-13 | Durante cada flujo e2e | E | La consola del navegador no registra errores. |
@@ -288,7 +293,6 @@ Tipos: **U** = unitaria, **I** = integración, **E** = interfaz (Playwright). Pr
 ## 7. Riesgos de las propias pruebas
 
 - **Datos de demo dependientes de la hora:** el e2e de alertas usa un reloj fijo a media tarde (A-7); sin él fallaría de noche.
-- **RNF-08 en máquinas lentas:** el umbral de 500 ms tiene margen; si fallara de forma intermitente, se marcaría y se informaría, sin subir el umbral.
 - **Refresco del navegador (RF-05, cliente):** no se espera 300 s reales. Si se prueba, será con el reloj de Playwright (`page.clock`), con prioridad Baja.
 
 ---
@@ -310,9 +314,9 @@ Tipos: **U** = unitaria, **I** = integración, **E** = interfaz (Playwright). Pr
 |-----------|--------|-----------|-----------------------|
 | 1 | T-02 | Entorno: `requirements-dev.txt`, configuración de pytest con marcadores y cobertura, `scripts/setup_tests.sh` y `scripts/run_tests.sh`, `tests/conftest.py` y `tests/fakes.py` (fixtures de §4), bloqueo de red, guarda de `instance/`, prueba de humo `GET /health` y sección «Pruebas» en el README. | `./scripts/setup_tests.sh` termina bien; `pytest -m "not e2e"` pasa la prueba de humo; la prueba de control del bloqueo de red está en verde. |
 | 2 | T-03 | Unitarias: RF04-02, RF08-01/02 (modelo), RF09-01…05, RNF01-01…04, `OpenMeteoClient` (RF01-02/04/05, RF06-05, RF10-07/08) y `DemoWeatherClient` (RF13-01…04). | `pytest -m unit` en verde; número de pruebas y cobertura de `models`, `config` y `providers`. |
-| 3 | T-04 | Integración: repositorio, servicio y API (resto de casos I de RF-01…RF-12, RF13-05, RNF01-05, RNF04-01, RNF08-01 y RNF11-01). | `pytest -m integration` en verde, ninguna llamada de red y cobertura total con unit + integración. |
+| 3 | T-04 | Integración: repositorio, servicio y API (resto de casos I de RF-01…RF-12, RF13-05, RNF01-05, RNF04-01, RF05-08, RNF11-01 y RNF11-03). | `pytest -m integration` en verde, ninguna llamada de red y cobertura total con unit + integración. |
 | 4 | T-05 | Ejecución completa con cobertura (log en `docs/evidencias/`), análisis de los fallos contra el requisito, revisión de líneas sin cubrir de prioridad Alta y comprobación del oráculo con 3 errores inyectados y revertidos. | Tabla «error inyectado → pruebas que lo detectan»; cobertura ≥ 85 %. |
-| 5 | T-06 | e2e con Playwright en modo demo: RF02-08, RF03-04, RF04-03, RF07-06, RF09-08, RF10-09, RF13-06, RNF09-01, RNF11-02, RNF13-01 y la consola sin errores; captura al final de cada prueba. | `pytest -m e2e` en verde en *headless* y una vez con `--headed`; lista de peticiones externas vacía. |
+| 5 | T-06 | e2e con Playwright en modo demo: RF02-08, RF05-09, RF03-04, RF04-03, RF07-06, RF09-08, RF10-09, RF13-06, RNF09-01, RNF11-02, RNF13-01 y la consola sin errores; captura al final de cada prueba. | `pytest -m e2e` en verde en *headless* y una vez con `--headed`; lista de peticiones externas vacía. |
 | 6 | T-07 | Suite completa con cobertura, matriz actualizada con los nombres reales de las pruebas, estado final en este documento y README comprobado desde un clon limpio. Sin pruebas nuevas. | Log de la suite completa en verde y README seguido tal cual. |
 
 Cada iteración va en su rama `feature/t-xx`, con commits que empiezan por el ID del prompt y un PR a `develop` que fusiona el usuario.

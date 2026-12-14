@@ -11,3 +11,8 @@ instance/
 # Variables locales y sistema
 .env
 .DS_Store
+
+# Pruebas
+.pytest_cache/
+.coverage*
+htmlcov/
