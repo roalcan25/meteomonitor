@@ -1,0 +1,210 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pytest.ini
+testpaths: tests
+plugins: cov-7.1.0, playwright-0.10.0
+collected 609 items
+
+tests/integration/test_api_alertas.py .................................. [  5%]
+............................                                             [ 10%]
+tests/integration/test_api_ciudades.py ................................. [ 15%]
+................                                                         [ 18%]
+tests/integration/test_api_entradas_invalidas.py ....................... [ 22%]
+......................................................................   [ 33%]
+tests/integration/test_api_panel.py .........................            [ 37%]
+tests/integration/test_arranque.py .....                                 [ 38%]
+tests/integration/test_humo.py ..                                        [ 38%]
+tests/integration/test_repository.py .....................               [ 42%]
+tests/integration/test_service.py ............................           [ 46%]
+tests/unit/test_bloqueo_red.py ....                                      [ 47%]
+tests/unit/test_config.py .............................................. [ 55%]
+...                                                                      [ 55%]
+tests/unit/test_demo.py ................................................ [ 63%]
+...............                                                          [ 65%]
+tests/unit/test_fakes.py .....                                           [ 66%]
+tests/unit/test_models.py .............................................. [ 74%]
+..................................FFFF...............................FFF [ 86%]
+F...................                                                     [ 89%]
+tests/unit/test_open_meteo.py .......................................... [ 96%]
+.......................                                                  [100%]
+
+=================================== FAILURES ===================================
+___________ test_rf09_01_valor_igual_al_umbral[>-False-temperature] ____________
+
+metrica = 'temperature', operador = '>', salta = False
+
+    @pytest.mark.parametrize("metrica", METRICAS)
+    @pytest.mark.parametrize(
+        "operador, salta",
+        [(">", False), (">=", True), ("<", False), ("<=", True)],
+    )
+    def test_rf09_01_valor_igual_al_umbral(metrica, operador, salta):
+        """RF09-01 (caso límite): con el valor igual al umbral, solo saltan >= y <=."""
+        lectura = make_reading(**{metrica: 30.0})
+        regla = AlertRule(metric=metrica, operator=operador, threshold=30.0)
+    
+>       assert regla.is_triggered(lectura) is salta
+E       AssertionError: assert True is False
+E        +  where True = is_triggered(Reading(observed_at=datetime.datetime(2026, 12, 14, 12, 0, tzinfo=datetime.timezone.utc), temperature=30.0, apparent_temperature=19.0, humidity=50.0, wind_speed=10.0, weather_code=0, source='current', city_id=None, fetched_at=None))
+E        +    where is_triggered = AlertRule(metric='temperature', operator='>', threshold=30.0, city_id=None, id=None).is_triggered
+
+tests/unit/test_models.py:100: AssertionError
+_______ test_rf09_01_valor_igual_al_umbral[>-False-apparent_temperature] _______
+
+metrica = 'apparent_temperature', operador = '>', salta = False
+
+    @pytest.mark.parametrize("metrica", METRICAS)
+    @pytest.mark.parametrize(
+        "operador, salta",
+        [(">", False), (">=", True), ("<", False), ("<=", True)],
+    )
+    def test_rf09_01_valor_igual_al_umbral(metrica, operador, salta):
+        """RF09-01 (caso límite): con el valor igual al umbral, solo saltan >= y <=."""
+        lectura = make_reading(**{metrica: 30.0})
+        regla = AlertRule(metric=metrica, operator=operador, threshold=30.0)
+    
+>       assert regla.is_triggered(lectura) is salta
+E       AssertionError: assert True is False
+E        +  where True = is_triggered(Reading(observed_at=datetime.datetime(2026, 12, 14, 12, 0, tzinfo=datetime.timezone.utc), temperature=20.0, apparent_temperature=30.0, humidity=50.0, wind_speed=10.0, weather_code=0, source='current', city_id=None, fetched_at=None))
+E        +    where is_triggered = AlertRule(metric='apparent_temperature', operator='>', threshold=30.0, city_id=None, id=None).is_triggered
+
+tests/unit/test_models.py:100: AssertionError
+_____________ test_rf09_01_valor_igual_al_umbral[>-False-humidity] _____________
+
+metrica = 'humidity', operador = '>', salta = False
+
+    @pytest.mark.parametrize("metrica", METRICAS)
+    @pytest.mark.parametrize(
+        "operador, salta",
+        [(">", False), (">=", True), ("<", False), ("<=", True)],
+    )
+    def test_rf09_01_valor_igual_al_umbral(metrica, operador, salta):
+        """RF09-01 (caso límite): con el valor igual al umbral, solo saltan >= y <=."""
+        lectura = make_reading(**{metrica: 30.0})
+        regla = AlertRule(metric=metrica, operator=operador, threshold=30.0)
+    
+>       assert regla.is_triggered(lectura) is salta
+E       AssertionError: assert True is False
+E        +  where True = is_triggered(Reading(observed_at=datetime.datetime(2026, 12, 14, 12, 0, tzinfo=datetime.timezone.utc), temperature=20.0, apparent_temperature=19.0, humidity=30.0, wind_speed=10.0, weather_code=0, source='current', city_id=None, fetched_at=None))
+E        +    where is_triggered = AlertRule(metric='humidity', operator='>', threshold=30.0, city_id=None, id=None).is_triggered
+
+tests/unit/test_models.py:100: AssertionError
+____________ test_rf09_01_valor_igual_al_umbral[>-False-wind_speed] ____________
+
+metrica = 'wind_speed', operador = '>', salta = False
+
+    @pytest.mark.parametrize("metrica", METRICAS)
+    @pytest.mark.parametrize(
+        "operador, salta",
+        [(">", False), (">=", True), ("<", False), ("<=", True)],
+    )
+    def test_rf09_01_valor_igual_al_umbral(metrica, operador, salta):
+        """RF09-01 (caso límite): con el valor igual al umbral, solo saltan >= y <=."""
+        lectura = make_reading(**{metrica: 30.0})
+        regla = AlertRule(metric=metrica, operator=operador, threshold=30.0)
+    
+>       assert regla.is_triggered(lectura) is salta
+E       AssertionError: assert True is False
+E        +  where True = is_triggered(Reading(observed_at=datetime.datetime(2026, 12, 14, 12, 0, tzinfo=datetime.timezone.utc), temperature=20.0, apparent_temperature=19.0, humidity=50.0, wind_speed=30.0, weather_code=0, source='current', city_id=None, fetched_at=None))
+E        +    where is_triggered = AlertRule(metric='wind_speed', operator='>', threshold=30.0, city_id=None, id=None).is_triggered
+
+tests/unit/test_models.py:100: AssertionError
+______ test_rf09_03_cada_metrica_evalua_su_propio_valor[temperature-10.0] ______
+
+metrica = 'temperature', valor = 10.0
+
+    @pytest.mark.parametrize(
+        "metrica, valor",
+        [("temperature", 10.0), ("apparent_temperature", 20.0), ("humidity", 30.0), ("wind_speed", 40.0)],
+    )
+    def test_rf09_03_cada_metrica_evalua_su_propio_valor(metrica, valor):
+        """RF09-03: con 4 valores distintos, la regla solo "ve" el de su métrica."""
+        lectura = make_reading(temperature=10.0, apparent_temperature=20.0, humidity=30.0, wind_speed=40.0)
+    
+        # Solo el valor propio es a la vez >= y <= que él mismo; los de las otras métricas no.
+        assert AlertRule(metric=metrica, operator=">=", threshold=valor).is_triggered(lectura)
+        assert AlertRule(metric=metrica, operator="<=", threshold=valor).is_triggered(lectura)
+>       assert not AlertRule(metric=metrica, operator=">", threshold=valor).is_triggered(lectura)
+E       AssertionError: assert not True
+E        +  where True = is_triggered(Reading(observed_at=datetime.datetime(2026, 12, 14, 12, 0, tzinfo=datetime.timezone.utc), temperature=10.0, apparent_temperature=20.0, humidity=30.0, wind_speed=40.0, weather_code=0, source='current', city_id=None, fetched_at=None))
+E        +    where is_triggered = AlertRule(metric='temperature', operator='>', threshold=10.0, city_id=None, id=None).is_triggered
+E        +      where AlertRule(metric='temperature', operator='>', threshold=10.0, city_id=None, id=None) = AlertRule(metric='temperature', operator='>', threshold=10.0)
+
+tests/unit/test_models.py:135: AssertionError
+_ test_rf09_03_cada_metrica_evalua_su_propio_valor[apparent_temperature-20.0] __
+
+metrica = 'apparent_temperature', valor = 20.0
+
+    @pytest.mark.parametrize(
+        "metrica, valor",
+        [("temperature", 10.0), ("apparent_temperature", 20.0), ("humidity", 30.0), ("wind_speed", 40.0)],
+    )
+    def test_rf09_03_cada_metrica_evalua_su_propio_valor(metrica, valor):
+        """RF09-03: con 4 valores distintos, la regla solo "ve" el de su métrica."""
+        lectura = make_reading(temperature=10.0, apparent_temperature=20.0, humidity=30.0, wind_speed=40.0)
+    
+        # Solo el valor propio es a la vez >= y <= que él mismo; los de las otras métricas no.
+        assert AlertRule(metric=metrica, operator=">=", threshold=valor).is_triggered(lectura)
+        assert AlertRule(metric=metrica, operator="<=", threshold=valor).is_triggered(lectura)
+>       assert not AlertRule(metric=metrica, operator=">", threshold=valor).is_triggered(lectura)
+E       AssertionError: assert not True
+E        +  where True = is_triggered(Reading(observed_at=datetime.datetime(2026, 12, 14, 12, 0, tzinfo=datetime.timezone.utc), temperature=10.0, apparent_temperature=20.0, humidity=30.0, wind_speed=40.0, weather_code=0, source='current', city_id=None, fetched_at=None))
+E        +    where is_triggered = AlertRule(metric='apparent_temperature', operator='>', threshold=20.0, city_id=None, id=None).is_triggered
+E        +      where AlertRule(metric='apparent_temperature', operator='>', threshold=20.0, city_id=None, id=None) = AlertRule(metric='apparent_temperature', operator='>', threshold=20.0)
+
+tests/unit/test_models.py:135: AssertionError
+_______ test_rf09_03_cada_metrica_evalua_su_propio_valor[humidity-30.0] ________
+
+metrica = 'humidity', valor = 30.0
+
+    @pytest.mark.parametrize(
+        "metrica, valor",
+        [("temperature", 10.0), ("apparent_temperature", 20.0), ("humidity", 30.0), ("wind_speed", 40.0)],
+    )
+    def test_rf09_03_cada_metrica_evalua_su_propio_valor(metrica, valor):
+        """RF09-03: con 4 valores distintos, la regla solo "ve" el de su métrica."""
+        lectura = make_reading(temperature=10.0, apparent_temperature=20.0, humidity=30.0, wind_speed=40.0)
+    
+        # Solo el valor propio es a la vez >= y <= que él mismo; los de las otras métricas no.
+        assert AlertRule(metric=metrica, operator=">=", threshold=valor).is_triggered(lectura)
+        assert AlertRule(metric=metrica, operator="<=", threshold=valor).is_triggered(lectura)
+>       assert not AlertRule(metric=metrica, operator=">", threshold=valor).is_triggered(lectura)
+E       AssertionError: assert not True
+E        +  where True = is_triggered(Reading(observed_at=datetime.datetime(2026, 12, 14, 12, 0, tzinfo=datetime.timezone.utc), temperature=10.0, apparent_temperature=20.0, humidity=30.0, wind_speed=40.0, weather_code=0, source='current', city_id=None, fetched_at=None))
+E        +    where is_triggered = AlertRule(metric='humidity', operator='>', threshold=30.0, city_id=None, id=None).is_triggered
+E        +      where AlertRule(metric='humidity', operator='>', threshold=30.0, city_id=None, id=None) = AlertRule(metric='humidity', operator='>', threshold=30.0)
+
+tests/unit/test_models.py:135: AssertionError
+______ test_rf09_03_cada_metrica_evalua_su_propio_valor[wind_speed-40.0] _______
+
+metrica = 'wind_speed', valor = 40.0
+
+    @pytest.mark.parametrize(
+        "metrica, valor",
+        [("temperature", 10.0), ("apparent_temperature", 20.0), ("humidity", 30.0), ("wind_speed", 40.0)],
+    )
+    def test_rf09_03_cada_metrica_evalua_su_propio_valor(metrica, valor):
+        """RF09-03: con 4 valores distintos, la regla solo "ve" el de su métrica."""
+        lectura = make_reading(temperature=10.0, apparent_temperature=20.0, humidity=30.0, wind_speed=40.0)
+    
+        # Solo el valor propio es a la vez >= y <= que él mismo; los de las otras métricas no.
+        assert AlertRule(metric=metrica, operator=">=", threshold=valor).is_triggered(lectura)
+        assert AlertRule(metric=metrica, operator="<=", threshold=valor).is_triggered(lectura)
+>       assert not AlertRule(metric=metrica, operator=">", threshold=valor).is_triggered(lectura)
+E       AssertionError: assert not True
+E        +  where True = is_triggered(Reading(observed_at=datetime.datetime(2026, 12, 14, 12, 0, tzinfo=datetime.timezone.utc), temperature=10.0, apparent_temperature=20.0, humidity=30.0, wind_speed=40.0, weather_code=0, source='current', city_id=None, fetched_at=None))
+E        +    where is_triggered = AlertRule(metric='wind_speed', operator='>', threshold=40.0, city_id=None, id=None).is_triggered
+E        +      where AlertRule(metric='wind_speed', operator='>', threshold=40.0, city_id=None, id=None) = AlertRule(metric='wind_speed', operator='>', threshold=40.0)
+
+tests/unit/test_models.py:135: AssertionError
+=========================== short test summary info ============================
+FAILED tests/unit/test_models.py::test_rf09_01_valor_igual_al_umbral[>-False-temperature]
+FAILED tests/unit/test_models.py::test_rf09_01_valor_igual_al_umbral[>-False-apparent_temperature]
+FAILED tests/unit/test_models.py::test_rf09_01_valor_igual_al_umbral[>-False-humidity]
+FAILED tests/unit/test_models.py::test_rf09_01_valor_igual_al_umbral[>-False-wind_speed]
+FAILED tests/unit/test_models.py::test_rf09_03_cada_metrica_evalua_su_propio_valor[temperature-10.0]
+FAILED tests/unit/test_models.py::test_rf09_03_cada_metrica_evalua_su_propio_valor[apparent_temperature-20.0]
+FAILED tests/unit/test_models.py::test_rf09_03_cada_metrica_evalua_su_propio_valor[humidity-30.0]
+FAILED tests/unit/test_models.py::test_rf09_03_cada_metrica_evalua_su_propio_valor[wind_speed-40.0]
+======================== 8 failed, 601 passed in 7.55s =========================
