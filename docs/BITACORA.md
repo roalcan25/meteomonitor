@@ -191,3 +191,20 @@ Registro de cada petición durante el desarrollo asistido por IA. Una entrada po
 - Git: `main` y `develop` publicados en P-05; P-06 en `feature/p-06-alcance-demo` fusionada en `develop` con `--no-ff`; P-07 en `feature/p-07-iteracion-4`, sin fusionar. No hay `gh`, así que no se abrieron PRs.
 - Problemas: `git merge -F -` falló y la rama de P-07 nació sin P-06; se rehízo antes de escribir código. Mi entrada P-06 no traía ID en tu mensaje y se numeró por orden.
 - Verificación (API real, curl y sqlite3): los 7 criterios, 400/404 de reglas e histórico, ciudad sin datos, caducidad real de la caché y cascada de reglas; sin trazas. No verificado: gunicorn, concurrencia y la caché con el TTL real de 10 min.
+
+### [P-08] Iteración 5 — interfaz web — 2026-12-14
+- Objetivo: página única en español (buscador, panel de tarjetas, gráfica de 24 h, alertas, refresco automático) en HTML, CSS y JS sin librerías, salvo Chart.js local.
+- Archivos: `templates/index.html`, `static/css/app.css`, `static/js/app.js`, `static/vendor/chart.umd.min.js` (Chart.js 4.6.2, MIT), `controller.py` (`index` sin parámetros) y `docs/01-definicion.md`.
+- Decisiones: Chart.js 4.6.2 y no la 4.6.3 (publicada hace 8 días); gráfica solo de 24 h, el selector de 48 h/7 d pasa a mejora futura (RF-07 y CU-04); icono `data:,` para que no haya un 404 de favicon en la consola; `refresh()` encola una segunda pasada si llega una acción durante un refresco; `confirm()` nativo al eliminar una ciudad (CU-02); el badge demo sale de `/api/status`.
+- Git: el PR #1 de P-07 se fusionó en `main` y no en `develop`; `develop` se avanzó a `main` con fast-forward y P-08 parte de ahí.
+- Problemas: la primera versión de `refresh()` descartaba las acciones hechas durante un refresco, y faltaba el icono; ambos se corrigieron antes de probar. jsdom 27 pidió `--experimental-require-module` con Node 22.11 (solo afecta a la prueba temporal).
+- Verificación: sintaxis JS, assets servidos (200) y sin CDN; la página real ejecutada con jsdom contra el servidor (Chart.js real con canvas simulado) cubre los 7 criterios en 3 escenarios, todos PASS, sin errores de consola. No verificado en navegador real: aspecto y CSS (borde rojo, móvil), dibujo de la gráfica, `confirm()` y la consola de Chrome.
+
+### [P-09] Iteración 6 — modo demo mínimo, README y gunicorn — 2026-12-14
+- Objetivo: `DemoWeatherClient` con `METEOMONITOR_DEMO=1`, README con la ejecución local como camino principal y comprobar gunicorn.
+- Archivos: `providers/demo.py`, `data/demo_cities.json` (10 ciudades), `__init__.py` (elige el proveedor según el modo), `README.md` (81 líneas) y `docs/01-definicion.md` (iteración 6 y nueva §10 «Estado final»).
+- Decisiones: el ruido sale de `random.Random` sembrado con ciudad e instante (determinista); la hora solar se aproxima por la longitud para no depender de `tzdata`; Sevilla y Dubái con calor alto y Tarifa con viento fuerte; el buscador ignora tildes y mayúsculas; el log INFO del servicio sigue diciendo «Llamada a la API» también en demo, aunque no hay red.
+- Git: `develop` ya contenía P-08 (PR #2) y se verificó antes de crear `feature/p-09-iteracion-6`. En `instance/` había una BD del usuario (`meteomonitor.db`): mis pruebas usaron otros puertos y BD temporales y no la tocaron.
+- Problemas: ninguno de código. jsdom pidió `--experimental-require-module` (solo en la prueba temporal).
+- Verificación: demo con `socket.connect` bloqueado (búsqueda, alta, alerta, 24 lecturas, solo `demo.db`); jsdom: demo con URLs de API muertas y regresión del modo normal (A, B, C), todo PASS sin errores de consola; `gunicorn "meteomonitor:create_app()" --workers 1 --threads 4` da 200 en `/`, `/api/dashboard` y `/static`; README seguido tal cual en una carpeta limpia exportada del índice.
+- No verificado: wifi realmente apagado en un navegador, aspecto visual, Windows, y el clon desde GitHub (la rama no estaba publicada al probar).
