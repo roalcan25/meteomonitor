@@ -1,0 +1,369 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pytest.ini
+testpaths: tests
+plugins: cov-7.1.0, playwright-0.10.0
+collected 609 items
+
+tests/integration/test_api_alertas.py .................................. [  5%]
+............................                                             [ 10%]
+tests/integration/test_api_ciudades.py ................................. [ 15%]
+................                                                         [ 18%]
+tests/integration/test_api_entradas_invalidas.py ....................... [ 22%]
+......................................................................   [ 33%]
+tests/integration/test_api_panel.py ......FFFFFF.............            [ 37%]
+tests/integration/test_arranque.py .....                                 [ 38%]
+tests/integration/test_humo.py ..                                        [ 38%]
+tests/integration/test_repository.py .....................               [ 42%]
+tests/integration/test_service.py ................FFF.F.......           [ 46%]
+tests/unit/test_bloqueo_red.py ....                                      [ 47%]
+tests/unit/test_config.py .............................................. [ 55%]
+...                                                                      [ 55%]
+tests/unit/test_demo.py ................................................ [ 63%]
+...............                                                          [ 65%]
+tests/unit/test_fakes.py .....                                           [ 66%]
+tests/unit/test_models.py .............................................. [ 74%]
+........................................................................ [ 86%]
+....................                                                     [ 89%]
+tests/unit/test_open_meteo.py .......................................... [ 96%]
+.......................                                                  [100%]
+
+=================================== FAILURES ===================================
+_ test_rf10_03_con_la_api_caida_el_panel_responde_200_con_datos_guardados_y_sin_datos _
+
+client = <FlaskClient <Flask 'meteomonitor'>>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x1093744d0>
+repository = <meteomonitor.repository.ReadingRepository object at 0x1092e8d20>
+fake_clock = <tests.fakes.FakeClock object at 0x108cd84b0>
+
+    def test_rf10_03_con_la_api_caida_el_panel_responde_200_con_datos_guardados_y_sin_datos(
+        client, fake_provider, repository, fake_clock
+    ):
+        """RF10-03: ciudad con datos → ``stored`` + ``offline``; ciudad sin datos → «Sin datos disponibles»."""
+        con_datos = guardar_ciudad(repository, fake_clock)
+        guardar_ciudad(repository, fake_clock, **SEVILLA)
+        ahora = fake_clock.now()
+        repository.save_readings(con_datos.id, [make_reading(ahora - timedelta(hours=1))], ahora - timedelta(hours=1))
+        fake_provider.fail()
+    
+        respuesta = client.get("/api/dashboard")
+    
+        assert respuesta.status_code == 200
+        guardada, vacia = respuesta.get_json()
+>       assert (guardada["source"], guardada["offline"]) == ("stored", True)
+E       AssertionError: assert ('stored', False) == ('stored', True)
+E         
+E         At index 1 diff: False != True
+E         Use -v to get more diff
+
+tests/integration/test_api_panel.py:123: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Valencia, Comunidad Valenciana, España: API simulada caída
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Sevilla, Comunidad Valenciana, España (id=2)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Sevilla, Comunidad Valenciana, España: API simulada caída
+_ test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500[http-500] _
+
+make_app = <function _make_app.<locals>.factory at 0x1093cf270>
+make_client_produccion = <function make_client_produccion.<locals>.factory at 0x1093cef00>
+fake_session = <tests.fakes.FakeSession object at 0x10939e780>
+repository = <meteomonitor.repository.ReadingRepository object at 0x1092e9ae0>
+fake_clock = <tests.fakes.FakeClock object at 0x1092e8f00>
+fallo = <function <lambda> at 0x108ebceb0>
+
+    @pytest.mark.parametrize("fallo", FALLOS_DE_LA_API_EXTERNA)
+    def test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500(
+        make_app, make_client_produccion, fake_session, repository, fake_clock, fallo
+    ):
+        """RF10-06 / RNF-06: OpenMeteoClient con HTTP 500, 429, JSON roto o sin ``current`` → datos guardados o ``none``."""
+        cliente_real = OpenMeteoClient("http://127.0.0.1:9/g", "http://127.0.0.1:9/f", session=fake_session)
+        client = make_client_produccion(make_app(provider=cliente_real))
+        ahora = fake_clock.now()
+        con_datos = guardar_ciudad(repository, fake_clock)
+        guardar_ciudad(repository, fake_clock, **SEVILLA)
+        repository.save_readings(con_datos.id, [make_reading(ahora - timedelta(hours=1))], ahora - timedelta(seconds=700))
+        fake_session.queue(fallo(), fallo())  # una llamada por ciudad: la de datos caducados y la vacía
+    
+        respuesta = client.get("/api/dashboard")
+    
+        assert respuesta.status_code == 200
+        guardada, vacia = respuesta.get_json()
+>       assert (guardada["source"], guardada["offline"]) == ("stored", True)
+E       AssertionError: assert ('stored', False) == ('stored', True)
+E         
+E         At index 1 diff: False != True
+E         Use -v to get more diff
+
+tests/integration/test_api_panel.py:156: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Valencia, Comunidad Valenciana, España: El servicio meteorológico respondió con error HTTP 500.
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Sevilla, Comunidad Valenciana, España (id=2)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Sevilla, Comunidad Valenciana, España: El servicio meteorológico respondió con error HTTP 500.
+_ test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500[http-429] _
+
+make_app = <function _make_app.<locals>.factory at 0x1093f4f60>
+make_client_produccion = <function make_client_produccion.<locals>.factory at 0x1093f4880>
+fake_session = <tests.fakes.FakeSession object at 0x106d40950>
+repository = <meteomonitor.repository.ReadingRepository object at 0x109200370>
+fake_clock = <tests.fakes.FakeClock object at 0x109203390>
+fallo = <function <lambda> at 0x108ebcf60>
+
+    @pytest.mark.parametrize("fallo", FALLOS_DE_LA_API_EXTERNA)
+    def test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500(
+        make_app, make_client_produccion, fake_session, repository, fake_clock, fallo
+    ):
+        """RF10-06 / RNF-06: OpenMeteoClient con HTTP 500, 429, JSON roto o sin ``current`` → datos guardados o ``none``."""
+        cliente_real = OpenMeteoClient("http://127.0.0.1:9/g", "http://127.0.0.1:9/f", session=fake_session)
+        client = make_client_produccion(make_app(provider=cliente_real))
+        ahora = fake_clock.now()
+        con_datos = guardar_ciudad(repository, fake_clock)
+        guardar_ciudad(repository, fake_clock, **SEVILLA)
+        repository.save_readings(con_datos.id, [make_reading(ahora - timedelta(hours=1))], ahora - timedelta(seconds=700))
+        fake_session.queue(fallo(), fallo())  # una llamada por ciudad: la de datos caducados y la vacía
+    
+        respuesta = client.get("/api/dashboard")
+    
+        assert respuesta.status_code == 200
+        guardada, vacia = respuesta.get_json()
+>       assert (guardada["source"], guardada["offline"]) == ("stored", True)
+E       AssertionError: assert ('stored', False) == ('stored', True)
+E         
+E         At index 1 diff: False != True
+E         Use -v to get more diff
+
+tests/integration/test_api_panel.py:156: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Valencia, Comunidad Valenciana, España: El servicio meteorológico respondió con error HTTP 429.
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Sevilla, Comunidad Valenciana, España (id=2)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Sevilla, Comunidad Valenciana, España: El servicio meteorológico respondió con error HTTP 429.
+_ test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500[json-roto] _
+
+make_app = <function _make_app.<locals>.factory at 0x1092d0300>
+make_client_produccion = <function make_client_produccion.<locals>.factory at 0x1092d17a0>
+fake_session = <tests.fakes.FakeSession object at 0x1092eead0>
+repository = <meteomonitor.repository.ReadingRepository object at 0x109331c70>
+fake_clock = <tests.fakes.FakeClock object at 0x109331810>
+fallo = <function <lambda> at 0x108ebce00>
+
+    @pytest.mark.parametrize("fallo", FALLOS_DE_LA_API_EXTERNA)
+    def test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500(
+        make_app, make_client_produccion, fake_session, repository, fake_clock, fallo
+    ):
+        """RF10-06 / RNF-06: OpenMeteoClient con HTTP 500, 429, JSON roto o sin ``current`` → datos guardados o ``none``."""
+        cliente_real = OpenMeteoClient("http://127.0.0.1:9/g", "http://127.0.0.1:9/f", session=fake_session)
+        client = make_client_produccion(make_app(provider=cliente_real))
+        ahora = fake_clock.now()
+        con_datos = guardar_ciudad(repository, fake_clock)
+        guardar_ciudad(repository, fake_clock, **SEVILLA)
+        repository.save_readings(con_datos.id, [make_reading(ahora - timedelta(hours=1))], ahora - timedelta(seconds=700))
+        fake_session.queue(fallo(), fallo())  # una llamada por ciudad: la de datos caducados y la vacía
+    
+        respuesta = client.get("/api/dashboard")
+    
+        assert respuesta.status_code == 200
+        guardada, vacia = respuesta.get_json()
+>       assert (guardada["source"], guardada["offline"]) == ("stored", True)
+E       AssertionError: assert ('stored', False) == ('stored', True)
+E         
+E         At index 1 diff: False != True
+E         Use -v to get more diff
+
+tests/integration/test_api_panel.py:156: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Valencia, Comunidad Valenciana, España: El servicio meteorológico devolvió una respuesta no válida (no es JSON).
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Sevilla, Comunidad Valenciana, España (id=2)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Sevilla, Comunidad Valenciana, España: El servicio meteorológico devolvió una respuesta no válida (no es JSON).
+_ test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500[json-que-no-es-objeto] _
+
+make_app = <function _make_app.<locals>.factory at 0x1091c17a0>
+make_client_produccion = <function make_client_produccion.<locals>.factory at 0x1091c0250>
+fake_session = <tests.fakes.FakeSession object at 0x1092df460>
+repository = <meteomonitor.repository.ReadingRepository object at 0x1090e2300>
+fake_clock = <tests.fakes.FakeClock object at 0x109330a00>
+fallo = <function <lambda> at 0x108ebd2d0>
+
+    @pytest.mark.parametrize("fallo", FALLOS_DE_LA_API_EXTERNA)
+    def test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500(
+        make_app, make_client_produccion, fake_session, repository, fake_clock, fallo
+    ):
+        """RF10-06 / RNF-06: OpenMeteoClient con HTTP 500, 429, JSON roto o sin ``current`` → datos guardados o ``none``."""
+        cliente_real = OpenMeteoClient("http://127.0.0.1:9/g", "http://127.0.0.1:9/f", session=fake_session)
+        client = make_client_produccion(make_app(provider=cliente_real))
+        ahora = fake_clock.now()
+        con_datos = guardar_ciudad(repository, fake_clock)
+        guardar_ciudad(repository, fake_clock, **SEVILLA)
+        repository.save_readings(con_datos.id, [make_reading(ahora - timedelta(hours=1))], ahora - timedelta(seconds=700))
+        fake_session.queue(fallo(), fallo())  # una llamada por ciudad: la de datos caducados y la vacía
+    
+        respuesta = client.get("/api/dashboard")
+    
+        assert respuesta.status_code == 200
+        guardada, vacia = respuesta.get_json()
+>       assert (guardada["source"], guardada["offline"]) == ("stored", True)
+E       AssertionError: assert ('stored', False) == ('stored', True)
+E         
+E         At index 1 diff: False != True
+E         Use -v to get more diff
+
+tests/integration/test_api_panel.py:156: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Valencia, Comunidad Valenciana, España: El servicio meteorológico devolvió una respuesta inesperada.
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Sevilla, Comunidad Valenciana, España (id=2)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Sevilla, Comunidad Valenciana, España: El servicio meteorológico devolvió una respuesta inesperada.
+_ test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500[sin-current] _
+
+make_app = <function _make_app.<locals>.factory at 0x1090bf480>
+make_client_produccion = <function make_client_produccion.<locals>.factory at 0x1090bd7a0>
+fake_session = <tests.fakes.FakeSession object at 0x1094aa550>
+repository = <meteomonitor.repository.ReadingRepository object at 0x1092822b0>
+fake_clock = <tests.fakes.FakeClock object at 0x109281f40>
+fallo = <function <lambda> at 0x108ebd010>
+
+    @pytest.mark.parametrize("fallo", FALLOS_DE_LA_API_EXTERNA)
+    def test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500(
+        make_app, make_client_produccion, fake_session, repository, fake_clock, fallo
+    ):
+        """RF10-06 / RNF-06: OpenMeteoClient con HTTP 500, 429, JSON roto o sin ``current`` → datos guardados o ``none``."""
+        cliente_real = OpenMeteoClient("http://127.0.0.1:9/g", "http://127.0.0.1:9/f", session=fake_session)
+        client = make_client_produccion(make_app(provider=cliente_real))
+        ahora = fake_clock.now()
+        con_datos = guardar_ciudad(repository, fake_clock)
+        guardar_ciudad(repository, fake_clock, **SEVILLA)
+        repository.save_readings(con_datos.id, [make_reading(ahora - timedelta(hours=1))], ahora - timedelta(seconds=700))
+        fake_session.queue(fallo(), fallo())  # una llamada por ciudad: la de datos caducados y la vacía
+    
+        respuesta = client.get("/api/dashboard")
+    
+        assert respuesta.status_code == 200
+        guardada, vacia = respuesta.get_json()
+>       assert (guardada["source"], guardada["offline"]) == ("stored", True)
+E       AssertionError: assert ('stored', False) == ('stored', True)
+E         
+E         At index 1 diff: False != True
+E         Use -v to get more diff
+
+tests/integration/test_api_panel.py:156: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Valencia, Comunidad Valenciana, España: Respuesta inesperada del servicio meteorológico.
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Sevilla, Comunidad Valenciana, España (id=2)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Sevilla, Comunidad Valenciana, España: Respuesta inesperada del servicio meteorológico.
+_ test_rf10_01_con_la_api_caida_y_la_lectura_caducada_se_devuelve_la_ultima_guardada _
+
+service = <meteomonitor.service.WeatherService object at 0x109143ee0>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x10943b550>
+fake_clock = <tests.fakes.FakeClock object at 0x1093ab930>
+
+    def test_rf10_01_con_la_api_caida_y_la_lectura_caducada_se_devuelve_la_ultima_guardada(
+        service, fake_provider, fake_clock
+    ):
+        """RF10-01: ``source: stored``, ``offline: true`` y la hora de la última lectura guardada."""
+        service.add_favorite(make_city())
+        hora_guardada = fake_clock.now()
+        fake_provider.fail()
+        fake_clock.advance(seconds=TTL + 1)
+    
+        [elemento] = panel(service)
+    
+        assert elemento["source"] == "stored"
+>       assert elemento["offline"] is True
+E       assert False is True
+
+tests/integration/test_service.py:229: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Valencia, Comunidad Valenciana, España: API simulada caída
+______ test_rf10_02_con_la_api_caida_y_sin_datos_guardados_no_hay_lectura ______
+
+service = <meteomonitor.service.WeatherService object at 0x1091407c0>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x109438bd0>
+repository = <meteomonitor.repository.ReadingRepository object at 0x1090e2210>
+fake_clock = <tests.fakes.FakeClock object at 0x10914ff20>
+
+    def test_rf10_02_con_la_api_caida_y_sin_datos_guardados_no_hay_lectura(
+        service, fake_provider, repository, fake_clock
+    ):
+        """RF10-02: ``source: none``, ``offline: true`` y ``reading: None`` (sin error)."""
+        guardar_ciudad(repository, fake_clock)
+        fake_provider.fail()
+    
+        [elemento] = panel(service)
+    
+        assert elemento["source"] == "none"
+>       assert elemento["offline"] is True
+E       assert False is True
+
+tests/integration/test_service.py:243: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Valencia, Comunidad Valenciana, España: API simulada caída
+_ test_rf10_03_una_ciudad_con_datos_y_otra_sin_ellos_conviven_con_la_api_caida _
+
+service = <meteomonitor.service.WeatherService object at 0x1091415c0>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x109438f50>
+repository = <meteomonitor.repository.ReadingRepository object at 0x109283570>
+fake_clock = <tests.fakes.FakeClock object at 0x1090e1e50>
+
+    def test_rf10_03_una_ciudad_con_datos_y_otra_sin_ellos_conviven_con_la_api_caida(
+        service, fake_provider, repository, fake_clock
+    ):
+        """RF10-03: el panel devuelve las dos ciudades; ninguna provoca una excepción."""
+        service.add_favorite(make_city())
+        guardar_ciudad(repository, fake_clock, **SEVILLA)
+        fake_provider.fail()
+        fake_clock.advance(seconds=TTL + 1)
+    
+        con_datos, sin_datos = panel(service)
+    
+>       assert (con_datos["source"], con_datos["offline"]) == ("stored", True)
+E       AssertionError: assert ('stored', False) == ('stored', True)
+E         
+E         At index 1 diff: False != True
+E         Use -v to get more diff
+
+tests/integration/test_service.py:258: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Valencia, Comunidad Valenciana, España: API simulada caída
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Sevilla, Comunidad Valenciana, España (id=2)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Sevilla, Comunidad Valenciana, España: API simulada caída
+_ test_rf10_05_cuando_vuelve_la_api_el_aviso_desaparece_en_el_siguiente_refresco _
+
+service = <meteomonitor.service.WeatherService object at 0x109141ef0>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x10943bed0>
+fake_clock = <tests.fakes.FakeClock object at 0x108cd86e0>
+
+    def test_rf10_05_cuando_vuelve_la_api_el_aviso_desaparece_en_el_siguiente_refresco(
+        service, fake_provider, fake_clock
+    ):
+        """RF10-05 / CU-06 paso 4: tras la caída, la siguiente consulta con la API activa vuelve a ``api``."""
+        service.add_favorite(make_city())
+        fake_provider.fail()
+        fake_clock.advance(seconds=TTL + 1)
+>       assert panel(service)[0]["offline"] is True
+E       assert False is True
+
+tests/integration/test_service.py:287: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Valencia, Comunidad Valenciana, España: API simulada caída
+=========================== short test summary info ============================
+FAILED tests/integration/test_api_panel.py::test_rf10_03_con_la_api_caida_el_panel_responde_200_con_datos_guardados_y_sin_datos
+FAILED tests/integration/test_api_panel.py::test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500[http-500]
+FAILED tests/integration/test_api_panel.py::test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500[http-429]
+FAILED tests/integration/test_api_panel.py::test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500[json-roto]
+FAILED tests/integration/test_api_panel.py::test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500[json-que-no-es-objeto]
+FAILED tests/integration/test_api_panel.py::test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500[sin-current]
+FAILED tests/integration/test_service.py::test_rf10_01_con_la_api_caida_y_la_lectura_caducada_se_devuelve_la_ultima_guardada
+FAILED tests/integration/test_service.py::test_rf10_02_con_la_api_caida_y_sin_datos_guardados_no_hay_lectura
+FAILED tests/integration/test_service.py::test_rf10_03_una_ciudad_con_datos_y_otra_sin_ellos_conviven_con_la_api_caida
+FAILED tests/integration/test_service.py::test_rf10_05_cuando_vuelve_la_api_el_aviso_desaparece_en_el_siguiente_refresco
+======================== 10 failed, 599 passed in 7.14s ========================
