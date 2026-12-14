@@ -94,3 +94,46 @@ Registro de cada petición durante el desarrollo asistido por IA. Una entrada po
   - `gunicorn "meteomonitor:create_app()" --workers 1 --threads 4` arranca y `/health` responde 200.
   - La carpeta `instance/` todavía no se crea; la creación de la BD corresponde a la iteración 3.
 - **Estado / pendiente:** iteración 1 completada a falta de que la revise el usuario. Siguiente: iteración 2 (cliente de Open-Meteo, modelos, `WeatherProvider` y `/api/cities/search`).
+
+---
+
+### [P-04] Iteración 2 — cliente de Open-Meteo, modelos y búsqueda de ciudades — 2026-12-14
+- **Objetivo:**
+  - Inicializar el repositorio git y hacer el commit del estado previo.
+  - Implementar la iteración 2: modelos `City` y `Reading`, interfaz `WeatherProvider`, `OpenMeteoClient` y el endpoint `GET /api/cities/search`.
+- **Archivos creados/modificados:**
+  - Repositorio git en `app/` (rama `main`). Commit inicial `175c49b` "[P-01..P-03] Definición e iteración 1: esqueleto y configuración". No se modificó ninguna configuración de git; se usó la identidad que ya tenía el equipo.
+  - `meteomonitor/models.py` (creado): `City`, `Reading`, tabla de códigos WMO → texto en español y lista de métricas.
+  - `meteomonitor/providers/__init__.py` (creado, solo docstring).
+  - `meteomonitor/providers/base.py` (creado): `WeatherProvider` (ABC) con `search_cities(query, limit=10)` y `get_weather(city)`.
+  - `meteomonitor/providers/open_meteo.py` (creado): `OpenMeteoClient`.
+  - `meteomonitor/controller.py` (modificado): constructor `DashboardController(config, provider)` y ruta `/api/cities/search`.
+  - `meteomonitor/__init__.py` (modificado): `create_app(config=None, provider=None)` construye `OpenMeteoClient` con la configuración y se lo inyecta al controlador.
+  - `docs/01-definicion.md` (modificado): RF-01 y CU-01 pasan a 10 resultados; diagrama de clases con `get_weather`; notas del servicio; iteración 2 reescrita con los criterios de esta petición.
+- **Decisiones tomadas y por qué:**
+  - **`get_weather(city)` devuelve una tupla `(lectura_actual, histórico_24h)`** con una sola llamada a *forecast*. Sustituye a `get_current` + `get_recent_hourly` del diseño anterior, por indicación del usuario. Se usó una tupla para no añadir una clase.
+  - **Histórico de 24 h:** Open-Meteo devuelve ayer y hoy completos (48 horas, incluidas horas futuras). Se conservan solo las horas entre `actual − 24 h` y `actual`, ordenadas; las horas con algún valor nulo se omiten. No se usa reloj: la referencia es el instante de la lectura actual.
+  - **Máximo 10 resultados de búsqueda** (el diseño decía 5), por indicación del usuario; la API recibe `count=10` y `language=es`.
+  - **El controlador recibe el proveedor, no un servicio**, por indicación del usuario. `WeatherService` aparecerá en la iteración 3 y la búsqueda pasará por él.
+  - **Todo fallo del proveedor → `ConnectionError`** con mensaje en español: timeout, conexión, HTTP 4xx/5xx, JSON no válido, JSON que no es un objeto y estructura inesperada. La causa original se conserva en la cadena de excepciones.
+  - **Respuesta 503** de la búsqueda con `{"error": ...}` en español; el detalle técnico va al log del servidor como `WARNING`, sin traza.
+  - **Validación de `q` (decidida por el asistente):** se recorta con `strip()`, mínimo 2 caracteres y máximo 100 (400 en ambos casos). El máximo de 100 no estaba en la petición.
+  - **Resultados de geocoding incompletos** (sin nombre, latitud o longitud) se descartan. Si falta `country` se usa cadena vacía y si falta `timezone`, `"UTC"`.
+  - **`id` excluido de la respuesta de búsqueda**, porque solo existe en ciudades guardadas.
+  - **`User-Agent` genérico** (`MeteoMonitor/1.0`) en las peticiones.
+  - **`AlertRule` no se crea todavía** (la petición pedía solo `City` y `Reading`); el diseño la situaba en `models.py` y pasa a la iteración 4.
+- **Problemas o errores encontrados:**
+  - El puerto 8000 estaba ocupado por un `wsgi.py` de la iteración 1 que el usuario había dejado en marcha. Mis primeras pruebas con curl dieron 404 en todo, porque respondía ese proceso con el código antiguo. No lo detuve. Las pruebas se repitieron en el puerto 8010 y, cuando el usuario lo liberó, en el 8000.
+  - Revisando el código antes de probarlo: en la versión de `requests` instalada, el error de JSON inválido hereda también de `RequestException`, por lo que el `except` genérico lo habría atrapado con el mensaje equivocado. Se separó la lectura del JSON en un bloque propio.
+  - Primera ejecución de las pruebas: los mensajes salían con "de el servicio" y las ciudades llevaban `"id": null`. Se corrigieron ambos.
+  - Un cambio de redacción en `open_meteo.py` fue rechazado una vez en la herramienta; el usuario indicó que debía aplicarse, y se aplicó.
+- **Verificación realizada** (Python 3.15.2, API real de Open-Meteo):
+  - `/api/cities/search?q=Madrid` → 200 con 10 ciudades (España, Colombia, Filipinas…) con nombre, país, región, lat, lon y zona horaria.
+  - Sin `q`, `q=` y `q=a` → 400 `{"error":"Escribe al menos 2 caracteres para buscar una ciudad."}`.
+  - `q=xqzvkwjj` → 200 `[]`. `q=São Paulo` (con tildes y espacio) funciona. 150 caracteres → 400.
+  - `METEOMONITOR_GEOCODING_URL=http://127.0.0.1:9/x` → 503 `{"error":"No se puede buscar ahora: sin conexión con el servicio de ciudades. ..."}`; `/health` sigue respondiendo 200 y el log no contiene ninguna traza.
+  - `get_weather` contra la API real (script temporal, fuera del proyecto): lectura actual con sus 5 datos y 24 lecturas horarias ordenadas, todas anteriores a la lectura actual y dentro de 24 h.
+  - Fallos simulados con una sesión falsa: timeout, sin conexión, HTTP 500 y 429, JSON inválido, JSON que no es objeto, `results` que no es lista, forecast sin `current` y con tipos inesperados → todos lanzan `ConnectionError`. Una respuesta sin `results` devuelve lista vacía.
+  - No se generaron tests en el proyecto (acordado).
+  - No verificado: un timeout real por red (solo simulado) y gunicorn en esta iteración. `get_weather` aún no tiene endpoint, así que solo se probó con el script.
+- **Estado / pendiente:** iteración 2 completada a falta de que la revise el usuario con curl. Siguiente: iteración 3 (repositorio SQLite, `WeatherService` y favoritas).

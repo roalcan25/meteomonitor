@@ -39,7 +39,7 @@ La app está pensada para **no romperse**:
 
 | ID | Requisito | Prioridad | Criterio de aceptación verificable |
 |----|-----------|-----------|------------------------------------|
-| RF-01 | Buscar una ciudad por nombre usando la API de geocoding. | Alta | `GET /api/cities/search?q=Valencia` devuelve como máximo 5 resultados con nombre, región, país, latitud, longitud y zona horaria. Si `q` tiene menos de 2 caracteres, la respuesta es 400 con un mensaje en español. |
+| RF-01 | Buscar una ciudad por nombre usando la API de geocoding. | Alta | `GET /api/cities/search?q=Valencia` devuelve como máximo 10 resultados (en español) con nombre, región, país, latitud, longitud y zona horaria; si no hay coincidencias, una lista vacía. Si `q` falta, está vacío o tiene menos de 2 caracteres, la respuesta es 400 con `{"error": ...}` en español. |
 | RF-02 | Añadir una ciudad de los resultados a favoritas. | Alta | Tras `POST /api/favorites`, la ciudad aparece en `GET /api/favorites` y en el panel. Si se añade otra vez la misma ciudad (mismas coordenadas), la respuesta es 409 y no se duplica. |
 | RF-03 | Eliminar una ciudad favorita. | Alta | Tras `DELETE /api/favorites/<id>`, la ciudad desaparece del panel y se borran sus lecturas y sus reglas de alerta específicas. Si el id no existe, la respuesta es 404. |
 | RF-04 | Mostrar el tiempo actual de cada favorita: temperatura, sensación térmica, humedad, viento y estado del cielo. | Alta | Cada tarjeta del panel muestra los 5 datos con sus unidades (°C, %, km/h) y el estado en texto en español, traducido del código WMO. |
@@ -89,7 +89,7 @@ La app está pensada para **no romperse**:
 
 | ID | Caso de uso | Flujo principal | Flujos alternativos | RF |
 |----|-------------|-----------------|---------------------|----|
-| CU-01 | Buscar y añadir una ciudad favorita | 1. El usuario escribe un nombre. 2. El sistema muestra hasta 5 coincidencias. 3. El usuario pulsa "Añadir" en una. 4. El sistema la guarda, carga sus últimas 24 h y la muestra en el panel. | 2a. No hay resultados: se muestra "Sin resultados". 2b. La API no responde: aviso de sin conexión. 4a. Ya era favorita: aviso "Ya está en favoritas". 4b. Falla la carga de las 24 h: la ciudad se guarda igualmente y el histórico se irá llenando. | RF-01, RF-02, RF-06, RF-11 |
+| CU-01 | Buscar y añadir una ciudad favorita | 1. El usuario escribe un nombre. 2. El sistema muestra hasta 10 coincidencias. 3. El usuario pulsa "Añadir" en una. 4. El sistema la guarda, carga sus últimas 24 h y la muestra en el panel. | 2a. No hay resultados: se muestra "Sin resultados". 2b. La API no responde: aviso de sin conexión. 4a. Ya era favorita: aviso "Ya está en favoritas". 4b. Falla la carga de las 24 h: la ciudad se guarda igualmente y el histórico se irá llenando. | RF-01, RF-02, RF-06, RF-11 |
 | CU-02 | Eliminar una ciudad favorita | 1. El usuario pulsa "Eliminar" en una tarjeta. 2. El sistema pide confirmación. 3. Borra la ciudad, sus lecturas y sus reglas específicas. | 2a. El usuario cancela y no se borra nada. | RF-03 |
 | CU-03 | Consultar el panel | 1. El usuario abre la app. 2. El sistema muestra una tarjeta por favorita con el tiempo actual y las alertas activas. 3. Cada *N* minutos el navegador vuelve a pedir los datos y actualiza las tarjetas. | 2a. No hay favoritas: se muestra una invitación a buscar una ciudad. | RF-04, RF-05, RF-09 |
 | CU-04 | Ver el histórico de temperatura | 1. El usuario selecciona una ciudad. 2. El sistema dibuja la gráfica de las últimas 24 h. 3. El usuario puede cambiar a 48 h o 7 días. | 2a. Hay menos de 2 lecturas: se muestra "Histórico insuficiente". | RF-07 |
@@ -230,7 +230,7 @@ Ninguna variable es obligatoria: sin definir nada, la app arranca en modo normal
 
 ### 5.5 Uso de Open-Meteo
 
-- **Geocoding:** `GET {GEOCODING_URL}?name=<q>&count=5&language=es&format=json`. Se usan los campos `name`, `admin1`, `country`, `latitude`, `longitude` y `timezone`.
+- **Geocoding:** `GET {GEOCODING_URL}?name=<q>&count=10&language=es&format=json`. Se usan los campos `name`, `admin1`, `country`, `latitude`, `longitude` y `timezone`.
 - **Forecast** (tiempo actual y últimas 24 h en una sola llamada): `GET {FORECAST_URL}?latitude=..&longitude=..&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&hourly=<mismas variables>&past_days=1&forecast_days=1&timeformat=unixtime&wind_speed_unit=kmh`.
 
 ---
@@ -282,9 +282,8 @@ classDiagram
 
     class WeatherProvider {
         <<abstract>>
-        +search_cities(query: str, limit: int) list~City~
-        +get_current(city: City) Reading
-        +get_recent_hourly(city: City, hours: int) list~Reading~
+        +search_cities(query: str, limit: int = 10) list~City~
+        +get_weather(city: City) tuple~Reading, list~Reading~~
     }
 
     class OpenMeteoClient {
@@ -293,10 +292,11 @@ classDiagram
         -timeout: float
         -session: requests.Session
         +search_cities(query, limit) list~City~
-        +get_current(city) Reading
-        +get_recent_hourly(city, hours) list~Reading~
-        -_get_json(url, params) dict
-        -_parse_forecast(data, city) list~Reading~
+        +get_weather(city) tuple~Reading, list~Reading~~
+        -_get_json(url, params, what) dict
+        -_parse_city(item) City | None
+        -_parse_current(block) Reading
+        -_parse_hourly(block, now) list~Reading~
     }
 
     class DemoWeatherClient {
@@ -304,8 +304,7 @@ classDiagram
         -now: Callable
         -fail: bool
         +search_cities(query, limit) list~City~
-        +get_current(city) Reading
-        +get_recent_hourly(city, hours) list~Reading~
+        +get_weather(city) tuple~Reading, list~Reading~~
         +default_favorites() list~City~
         -_synthetic_reading(city, instant) Reading
     }
@@ -385,9 +384,10 @@ classDiagram
 - **`Config`** es un objeto de configuración simple (dataclass) construido en `config.py`. No es una clase de dominio.
 - **Comportamiento de `WeatherService._current_status(city)`:**
   1. Si la última lectura guardada tiene menos de `cache_ttl`, la devuelve (`source: cache`).
-  2. Si no, llama a `provider.get_current`, guarda la lectura y aplica la retención (`source: api`).
+  2. Si no, llama a `provider.get_weather`, guarda la lectura actual (y las horas que falten) y aplica la retención (`source: api`).
   3. Si el proveedor lanza `ConnectionError`, devuelve la última lectura guardada (`source: stored`, `offline: true`), o `source: none` si no hay ninguna.
-- **`add_favorite`**: si `get_recent_hourly` falla, la ciudad se guarda igualmente (CU-01, flujo 4b).
+- **`add_favorite`**: usa `get_weather` para cargar las últimas 24 h; si falla, la ciudad se guarda igualmente (CU-01, flujo 4b).
+- **`get_weather`** devuelve la lectura actual y el histórico de las últimas 24 h (ordenado, sin previsión futura) en una sola llamada de *forecast*.
 - **Modo demo:** al arrancar con `demo.db` vacía, `create_app()` llama a `service.add_favorite(c, history_hours=48)` para cada ciudad de `DemoWeatherClient.default_favorites()` y crea 2 reglas de ejemplo. Reutiliza los mismos métodos del modo normal.
 
 ---
@@ -460,12 +460,13 @@ Seis iteraciones, en el orden acordado. Cada una se cierra cuando la compruebas 
   - Opcional, para comprobar la portabilidad (RNF-02): `.venv/bin/gunicorn "meteomonitor:create_app()"` también arranca.
 
 ### Iteración 2 — Cliente de la API y modelos
-- **Contenido:** `models.py` (`City`, `Reading`, `AlertRule`, códigos WMO), `providers/base.py` (`WeatherProvider`), `providers/open_meteo.py` (`OpenMeteoClient`), `WeatherService` inicial con solo `search_cities`, y la ruta `/api/cities/search`.
+- **Contenido:** `models.py` (`City`, `Reading` y códigos WMO; `AlertRule` llega en la iteración 4), `providers/base.py` (`WeatherProvider`), `providers/open_meteo.py` (`OpenMeteoClient`) y la ruta `/api/cities/search`. En esta iteración el controlador recibe el **proveedor** por constructor y lo usa directamente; `WeatherService` aparece en la iteración 3 y la búsqueda pasará a hacerse a través de él.
 - **RF:** RF-01, RF-11.
 - **Comprobación:**
-  - `curl "localhost:5000/api/cities/search?q=Valencia"` → lista con Valencia (España) y su zona horaria.
-  - `?q=V` → 400.
-  - Con `METEOMONITOR_GEOCODING_URL=http://localhost:9` → 503 con mensaje en español, sin traza de error.
+  - `curl "127.0.0.1:8000/api/cities/search?q=Madrid"` → 200 con lista de ciudades (nombre, país, región, lat, lon, zona horaria).
+  - Sin `q`, `?q=` o `?q=a` → 400 con `{"error": ...}` en español.
+  - `?q=xqzvkwjj` → 200 con `[]`.
+  - Con `METEOMONITOR_GEOCODING_URL=http://127.0.0.1:9/x` → 503 con `{"error": ...}` en español, sin traza, y el servidor sigue respondiendo.
 
 ### Iteración 3 — Repositorio SQLite y favoritas
 - **Contenido:** `repository.py` (esquema y CRUD de las tres tablas) y creación de la BD al arrancar. En `WeatherService`: `add_favorite` (con carga de 24 h), `remove_favorite` y `list_favorites`. Rutas `GET/POST/DELETE /api/favorites`.
