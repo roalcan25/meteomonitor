@@ -51,8 +51,7 @@ La app está pensada para **no romperse**:
 | RF-10 | Resiliencia: si la API no responde, se muestran los últimos datos guardados. | Alta | Con la API inaccesible (sin red o con una URL base inválida), `/api/dashboard` responde 200 y cada ciudad con datos guardados se muestra con el aviso "Sin conexión, datos de HH:MM" (hora local de la ciudad). Las ciudades sin ningún dato muestran "Sin datos disponibles". No se produce ningún error 500. |
 | RF-11 | Resiliencia en la búsqueda. | Media | Si la API de geocoding no responde, la búsqueda devuelve 503 y la interfaz muestra "No se puede buscar ahora: sin conexión con el servicio". El resto de la app sigue funcionando. |
 | RF-12 | Retención del histórico. | Media | Cada vez que se guardan lecturas nuevas se borran las que tienen más de `METEOMONITOR_RETENTION_DAYS` días (7 por defecto). |
-| RF-13 | Modo demo activable por variable de entorno. | Media | Con `METEOMONITOR_DEMO=1`: (a) no se hace ninguna petición de red, lo que se comprueba en la pestaña Red de DevTools y desconectando el wifi; (b) el buscador encuentra las ciudades del JSON local; (c) se usa `demo.db`, que se crea con 48 h de datos, 3 favoritas y 2 reglas de ejemplo; (d) la cabecera muestra "MODO DEMO"; (e) al menos una ciudad dispara una alerta. |
-| RF-14 | Simular una caída de la API en modo demo. | Baja | Con `METEOMONITOR_DEMO=1` y `METEOMONITOR_DEMO_FAIL=1`, el proveedor demo se comporta como si la API no respondiera y el panel muestra el aviso de RF-10. Sirve para enseñar la resiliencia sin depender de la red. |
+| RF-13 | Modo demo activable por variable de entorno. | Media | Con `METEOMONITOR_DEMO=1`: (a) no se hace ninguna petición de red, lo que se comprueba en la pestaña Red de DevTools y desconectando el wifi; (b) el buscador encuentra las ciudades del JSON local; (c) se usa `demo.db`, que es solo otra ruta de BD (empieza vacía, sin favoritas ni reglas precargadas), y al añadir una ciudad se guardan su lectura actual y 24 h de histórico sintético, con el mismo flujo que en modo normal; (d) la cabecera muestra "MODO DEMO". |
 
 ---
 
@@ -95,7 +94,7 @@ La app está pensada para **no romperse**:
 | CU-04 | Ver el histórico de temperatura | 1. El usuario selecciona una ciudad. 2. El sistema dibuja la gráfica de las últimas 24 h. 3. El usuario puede cambiar a 48 h o 7 días. | 2a. Hay menos de 2 lecturas: se muestra "Histórico insuficiente". | RF-07 |
 | CU-05 | Gestionar alertas | 1. El usuario elige métrica, operador, umbral y, si quiere, una ciudad. 2. El sistema valida y guarda la regla. 3. Las tarjetas afectadas se marcan en el siguiente refresco (o al momento). 4. El usuario puede eliminar reglas de la lista. | 2a. Hay datos no válidos: se muestra un mensaje de error y no se guarda. | RF-08, RF-09 |
 | CU-06 | Consultar sin conexión | 1. Durante un refresco la API no responde. 2. El sistema devuelve la última lectura guardada de cada ciudad. 3. La tarjeta muestra "Sin conexión, datos de HH:MM". 4. Cuando vuelve la conexión, el aviso desaparece en el siguiente refresco. | 2a. Una ciudad no tiene datos guardados: se muestra "Sin datos disponibles". | RF-10 |
-| CU-07 | Presentar la app en modo demo | 1. Se arranca con `METEOMONITOR_DEMO=1`. 2. El sistema crea `demo.db` con favoritas, 48 h de histórico y reglas de ejemplo. 3. La app funciona igual que en modo normal, con el distintivo "MODO DEMO" y sin red. | 1a. También se activa `METEOMONITOR_DEMO_FAIL=1`: el panel muestra el escenario sin conexión (CU-06). | RF-13, RF-14 |
+| CU-07 | Presentar la app en modo demo | 1. Se arranca con `METEOMONITOR_DEMO=1`. 2. El sistema crea `demo.db` vacía. 3. El usuario busca una ciudad del JSON local y la añade; el sistema guarda su lectura actual y 24 h de histórico sintético. 4. La app funciona igual que en modo normal, con el distintivo "MODO DEMO" y sin red. | — | RF-13 |
 
 ---
 
@@ -214,8 +213,7 @@ Valores de `source`:
 |----------|-------------|-----|
 | `METEOMONITOR_DB_PATH` | `instance/meteomonitor.db` | Ruta de la BD en modo normal |
 | `METEOMONITOR_DEMO` | `0` | `1` activa el modo demo |
-| `METEOMONITOR_DEMO_DB_PATH` | `instance/demo.db` | Ruta de la BD en modo demo (separada de la normal) |
-| `METEOMONITOR_DEMO_FAIL` | `0` | `1` simula la caída de la API en modo demo |
+| `METEOMONITOR_DEMO_DB_PATH` | `instance/demo.db` | Ruta de la BD en modo demo (solo otra ruta, separada de la normal) |
 | `METEOMONITOR_REFRESH_SECONDS` | `300` | Intervalo de *polling* del navegador |
 | `METEOMONITOR_CACHE_TTL_SECONDS` | `600` | Antigüedad máxima de una lectura antes de volver a llamar a la API |
 | `METEOMONITOR_RETENTION_DAYS` | `7` | Días de histórico que se conservan |
@@ -302,10 +300,8 @@ classDiagram
     class DemoWeatherClient {
         -cities: list~City~
         -now: Callable
-        -fail: bool
         +search_cities(query, limit) list~City~
         +get_weather(city) tuple~Reading, list~Reading~~
-        +default_favorites() list~City~
         -_synthetic_reading(city, instant) Reading
     }
 
@@ -388,7 +384,7 @@ classDiagram
   3. Si el proveedor lanza `ConnectionError`, devuelve la última lectura guardada (`source: stored`, `offline: true`), o `source: none` si no hay ninguna.
 - **`add_favorite`**: usa `get_weather` para cargar las últimas 24 h; si falla, la ciudad se guarda igualmente (CU-01, flujo 4b).
 - **`get_weather`** devuelve la lectura actual y el histórico de las últimas 24 h (ordenado, sin previsión futura) en una sola llamada de *forecast*.
-- **Modo demo:** al arrancar con `demo.db` vacía, `create_app()` llama a `service.add_favorite(c)` para cada ciudad (el proveedor demo devuelve 48 h de histórico en `get_weather`) de `DemoWeatherClient.default_favorites()` y crea 2 reglas de ejemplo. Reutiliza los mismos métodos del modo normal.
+- **Modo demo:** sin precarga ni favoritas sembradas. `demo.db` es solo otra ruta de BD; `DemoWeatherClient.get_weather` devuelve la lectura actual y 24 h de histórico sintético, con la misma forma que el cliente real, y el resto de la app no distingue el modo.
 
 ---
 
@@ -498,12 +494,13 @@ Seis iteraciones, en el orden acordado. Cada una se cierra cuando la compruebas 
   - Desconectar el wifi y esperar a que caduque el TTL → aparece el aviso de sin conexión.
   - En la pestaña Red no aparece ninguna petición a un CDN.
 
-### Iteración 6 — Modo demo y README
-- **Contenido:** `providers/demo.py` (`DemoWeatherClient`: datos sintéticos deterministas con ciclo diario y ruido acotado; alguna ciudad cálida y ventosa para disparar alertas) y `data/demo_cities.json` (unas 10 ciudades). En `create_app`, selección del proveedor y siembra de `demo.db`. Distintivo "MODO DEMO". `README.md` cuyo **camino principal es la ejecución en local**: requisitos, instalación, arranque sin configuración, modo demo y tabla de variables opcionales. El despliegue solo aparece como mención en "Trabajo futuro", sin pasos.
-- **RF:** RF-13, RF-14.
+### Iteración 6 — Modo demo (versión mínima) y README
+- **Condición de inicio:** empieza solo cuando el usuario haya verificado la iteración 5. Si no cabe en el plazo, el modo demo se descarta y se documenta como limitación; el README se hace igualmente.
+- **Contenido:** `providers/demo.py` (`DemoWeatherClient`: datos sintéticos deterministas con ciclo diario y ruido acotado; `get_weather` devuelve la lectura actual y 24 h de histórico) y `data/demo_cities.json` (unas 10 ciudades). En `create_app`, selección del proveedor según `METEOMONITOR_DEMO`; `demo.db` es solo otra ruta de BD, sin siembra. Distintivo "MODO DEMO". `README.md` cuyo **camino principal es la ejecución en local**: requisitos, instalación, arranque sin configuración, modo demo y tabla de variables opcionales. El despliegue solo aparece como mención en "Trabajo futuro", sin pasos.
+- **RF:** RF-13.
 - **Comprobación:**
-  - Desconectar el wifi y arrancar con `METEOMONITOR_DEMO=1`. El panel muestra 3 ciudades con datos, la gráfica tiene 48 h, hay al menos una alerta activa y el distintivo es visible. En DevTools → Red no hay peticiones externas.
-  - Con `METEOMONITOR_DEMO_FAIL=1` aparece el aviso de sin conexión.
+  - Desconectar el wifi y arrancar con `METEOMONITOR_DEMO=1`. El panel empieza vacío y el distintivo "MODO DEMO" es visible.
+  - Buscar una ciudad del JSON local y añadirla: aparece su tarjeta con datos y la gráfica muestra 24 h. En DevTools → Red no hay peticiones externas.
   - `instance/meteomonitor.db` no se modifica.
 
 ### Matriz de trazabilidad (RF → iteración)
@@ -523,7 +520,6 @@ Seis iteraciones, en el orden acordado. Cada una se cierra cuando la compruebas 
 | RF-11 | | ● | | | ● | |
 | RF-12 | | | | ● | | |
 | RF-13 | | | | | | ● |
-| RF-14 | | | | | | ● |
 
 Ninguna iteración incluye tareas de despliegue.
 

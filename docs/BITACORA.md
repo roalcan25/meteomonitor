@@ -176,3 +176,10 @@ Registro de cada petición durante el desarrollo asistido por IA. Una entrada po
   - Las pruebas dejaron BDs de prueba que se borraron al terminar: `instance/` no existe y no hay ningún servidor en marcha.
   - No verificado: carga concurrente, gunicorn en esta iteración y un directorio de BD sin permisos de escritura (en ese caso el arranque falla con el error de sqlite3 sin mensaje propio). No se generaron tests en el proyecto (acordado).
 - **Estado / pendiente:** iteración 3 completada a falta de que la revise el usuario. Siguiente: iteración 4 (caché, resiliencia, alertas, retención, dashboard e histórico).
+
+### [P-06] Ajuste de alcance del modo demo — 2026-12-14
+- Objetivo: reducir el modo demo a una versión mínima, sin RF-14 ni precarga (el mensaje no traía ID; se numera P-06 por orden).
+- Archivos creados/modificados: `docs/01-definicion.md` (RF-13, RF-14 eliminado, CU-07, variables, diagrama de clases, iteración 6, matriz); `meteomonitor/config.py` (se quita `demo_fail` y `METEOMONITOR_DEMO_FAIL`).
+- Decisiones tomadas y por qué: `DemoWeatherClient.get_weather` devuelve lectura actual y 24 h sintéticas al añadir una ciudad; `demo.db` es solo otra ruta de BD, sin favoritas ni reglas sembradas (quedan fuera `default_favorites` y la precarga de 48 h). La iteración 6 empieza solo tras verificar el usuario la 5; si no cabe, el demo se descarta y se documenta como limitación. Se eliminó `demo_fail` de `config.py` porque quedaba sin uso. No se añadieron requisitos nuevos.
+- Problemas o errores encontrados: un `grep` falló por la sintaxis de zsh y se repitió; sin más incidencias.
+- Estado / pendiente: comprobado que `Config` y `create_app` importan bien; no se han ejecutado el servidor ni curl. Sin commit (no lo pediste). Pendiente: iteración 4.
