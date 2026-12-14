@@ -1,0 +1,22 @@
+[
+  {"name": "Madrid", "admin1": "Comunidad de Madrid", "country": "España", "latitude": 40.4165, "longitude": -3.7026, "timezone": "Europe/Madrid",
+   "climate": {"temperature": 14, "amplitude": 6, "humidity": 55, "wind": 12}},
+  {"name": "Barcelona", "admin1": "Cataluña", "country": "España", "latitude": 41.3888, "longitude": 2.159, "timezone": "Europe/Madrid",
+   "climate": {"temperature": 17, "amplitude": 4, "humidity": 65, "wind": 14}},
+  {"name": "Valencia", "admin1": "Comunidad Valenciana", "country": "España", "latitude": 39.4739, "longitude": -0.3797, "timezone": "Europe/Madrid",
+   "climate": {"temperature": 18, "amplitude": 4, "humidity": 65, "wind": 10}},
+  {"name": "Sevilla", "admin1": "Andalucía", "country": "España", "latitude": 37.3828, "longitude": -5.9732, "timezone": "Europe/Madrid",
+   "climate": {"temperature": 33, "amplitude": 6, "humidity": 30, "wind": 14}},
+  {"name": "Bilbao", "admin1": "País Vasco", "country": "España", "latitude": 43.2627, "longitude": -2.9253, "timezone": "Europe/Madrid",
+   "climate": {"temperature": 13, "amplitude": 4, "humidity": 80, "wind": 15}},
+  {"name": "Tarifa", "admin1": "Andalucía", "country": "España", "latitude": 36.0143, "longitude": -5.6044, "timezone": "Europe/Madrid",
+   "climate": {"temperature": 18, "amplitude": 3, "humidity": 70, "wind": 58}},
+  {"name": "Lisboa", "admin1": "Lisboa", "country": "Portugal", "latitude": 38.7167, "longitude": -9.1333, "timezone": "Europe/Lisbon",
+   "climate": {"temperature": 17, "amplitude": 4, "humidity": 70, "wind": 16}},
+  {"name": "Buenos Aires", "admin1": "Buenos Aires", "country": "Argentina", "latitude": -34.6131, "longitude": -58.3772, "timezone": "America/Argentina/Buenos_Aires",
+   "climate": {"temperature": 20, "amplitude": 5, "humidity": 70, "wind": 14}},
+  {"name": "Ciudad de México", "admin1": "Ciudad de México", "country": "México", "latitude": 19.4285, "longitude": -99.1277, "timezone": "America/Mexico_City",
+   "climate": {"temperature": 18, "amplitude": 6, "humidity": 55, "wind": 10}},
+  {"name": "Dubái", "admin1": "Dubái", "country": "Emiratos Árabes Unidos", "latitude": 25.0657, "longitude": 55.1713, "timezone": "Asia/Dubai",
+   "climate": {"temperature": 38, "amplitude": 6, "humidity": 45, "wind": 15}}
+]

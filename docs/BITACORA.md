@@ -199,3 +199,12 @@ Registro de cada petición durante el desarrollo asistido por IA. Una entrada po
 - Git: el PR #1 de P-07 se fusionó en `main` y no en `develop`; `develop` se avanzó a `main` con fast-forward y P-08 parte de ahí.
 - Problemas: la primera versión de `refresh()` descartaba las acciones hechas durante un refresco, y faltaba el icono; ambos se corrigieron antes de probar. jsdom 27 pidió `--experimental-require-module` con Node 22.11 (solo afecta a la prueba temporal).
 - Verificación: sintaxis JS, assets servidos (200) y sin CDN; la página real ejecutada con jsdom contra el servidor (Chart.js real con canvas simulado) cubre los 7 criterios en 3 escenarios, todos PASS, sin errores de consola. No verificado en navegador real: aspecto y CSS (borde rojo, móvil), dibujo de la gráfica, `confirm()` y la consola de Chrome.
+
+### [P-09] Iteración 6 — modo demo mínimo, README y gunicorn — 2026-12-14
+- Objetivo: `DemoWeatherClient` con `METEOMONITOR_DEMO=1`, README con la ejecución local como camino principal y comprobar gunicorn.
+- Archivos: `providers/demo.py`, `data/demo_cities.json` (10 ciudades), `__init__.py` (elige el proveedor según el modo), `README.md` (81 líneas) y `docs/01-definicion.md` (iteración 6 y nueva §10 «Estado final»).
+- Decisiones: el ruido sale de `random.Random` sembrado con ciudad e instante (determinista); la hora solar se aproxima por la longitud para no depender de `tzdata`; Sevilla y Dubái con calor alto y Tarifa con viento fuerte; el buscador ignora tildes y mayúsculas; el log INFO del servicio sigue diciendo «Llamada a la API» también en demo, aunque no hay red.
+- Git: `develop` ya contenía P-08 (PR #2) y se verificó antes de crear `feature/p-09-iteracion-6`. En `instance/` había una BD del usuario (`meteomonitor.db`): mis pruebas usaron otros puertos y BD temporales y no la tocaron.
+- Problemas: ninguno de código. jsdom pidió `--experimental-require-module` (solo en la prueba temporal).
+- Verificación: demo con `socket.connect` bloqueado (búsqueda, alta, alerta, 24 lecturas, solo `demo.db`); jsdom: demo con URLs de API muertas y regresión del modo normal (A, B, C), todo PASS sin errores de consola; `gunicorn "meteomonitor:create_app()" --workers 1 --threads 4` da 200 en `/`, `/api/dashboard` y `/static`; README seguido tal cual en una carpeta limpia exportada del índice.
+- No verificado: wifi realmente apagado en un navegador, aspecto visual, Windows, y el clon desde GitHub (la rama no estaba publicada al probar).
