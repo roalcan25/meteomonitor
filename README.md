@@ -89,6 +89,8 @@ descritas en [docs/02-plan-pruebas.md](docs/02-plan-pruebas.md). Requieren macOS
 - Cada ejecución guarda su salida en `docs/evidencias/pytest_<marcador>.log` (con `LOG_FILE=ruta` se elige otro nombre),
   con la ruta del repositorio sustituida por `.` para que el log se pueda publicar.
   Sin el script: `.venv/bin/python -m pytest -m "not e2e"`.
+- Las pruebas de interfaz (`e2e`) arrancan el modo demo en un hilo, con BD temporal, y guardan una captura por prueba en
+  `docs/evidencias/e2e/`; el navegador solo puede acceder a `127.0.0.1` y la consola no puede registrar errores.
 - **Cobertura** del paquete `meteomonitor`: el resumen con las líneas sin cubrir sale en la terminal en cada ejecución.
   Informe HTML: `.venv/bin/python -m pytest -m "not e2e" --cov-report=html` y abre `htmlcov/index.html`.
 - **Sin red ni base de datos real:** las pruebas solo pueden conectar con `127.0.0.1` (cualquier otro intento, incluida
