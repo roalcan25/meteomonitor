@@ -42,12 +42,7 @@ class OpenMeteoClient(WeatherProvider):
         items = data.get("results", [])
         if not isinstance(items, list):
             raise ConnectionError("Respuesta inesperada del servicio de búsqueda de ciudades.")
-        try:
-            cities = [city for city in map(self._parse_city, items) if city is not None]
-        except (AttributeError, TypeError) as exc:
-            raise ConnectionError(
-                "Respuesta inesperada del servicio de búsqueda de ciudades."
-            ) from exc
+        cities = [city for city in map(self._parse_city, items) if city is not None]
         return cities[:limit]
 
     def get_weather(self, city: City) -> tuple[Reading, list[Reading]]:
