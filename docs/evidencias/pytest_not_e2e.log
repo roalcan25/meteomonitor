@@ -4,36 +4,399 @@ rootdir: .
 configfile: pytest.ini
 testpaths: tests
 plugins: cov-7.1.0, playwright-0.10.0
-collected 326 items
+collected 609 items
 
-tests/integration/test_humo.py ..                                        [  0%]
-tests/unit/test_bloqueo_red.py ....                                      [  1%]
-tests/unit/test_config.py .............................................. [ 15%]
-...                                                                      [ 16%]
-tests/unit/test_demo.py ................................................ [ 31%]
-...............                                                          [ 36%]
-tests/unit/test_fakes.py .....                                           [ 37%]
-tests/unit/test_models.py .............................................. [ 51%]
-........................................................................ [ 73%]
-....................                                                     [ 80%]
-tests/unit/test_open_meteo.py .......................................... [ 92%]
+tests/integration/test_api_alertas.py .................................. [  5%]
+............................                                             [ 10%]
+tests/integration/test_api_ciudades.py ................................. [ 15%]
+................                                                         [ 18%]
+tests/integration/test_api_entradas_invalidas.py ....................... [ 22%]
+......................................FF.............FF.FF.FF.........   [ 33%]
+tests/integration/test_api_panel.py .........................            [ 37%]
+tests/integration/test_arranque.py .....                                 [ 38%]
+tests/integration/test_humo.py ..                                        [ 38%]
+tests/integration/test_repository.py .....................               [ 42%]
+tests/integration/test_service.py ............................           [ 46%]
+tests/unit/test_bloqueo_red.py ....                                      [ 47%]
+tests/unit/test_config.py .............................................. [ 55%]
+...                                                                      [ 55%]
+tests/unit/test_demo.py ................................................ [ 63%]
+...............                                                          [ 65%]
+tests/unit/test_fakes.py .....                                           [ 66%]
+tests/unit/test_models.py .............................................. [ 74%]
+........................................................................ [ 86%]
+....................                                                     [ 89%]
+tests/unit/test_open_meteo.py .......................................... [ 96%]
 .......................                                                  [100%]
 
+=================================== FAILURES ===================================
+_ test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[regla-city_id-enorme-2e63] _
+
+client_produccion = <FlaskClient <Flask 'meteomonitor'>>, metodo = 'POST'
+ruta = '/api/alerts'
+cuerpo = '{"metric": "temperature", "operator": ">", "threshold": 30, "city_id": 9223372036854775808}'
+codigo = 400
+
+    @pytest.mark.parametrize(
+        "metodo, ruta, cuerpo, codigo",
+        [pytest.param(m, r, c, k, id=i) for i, m, r, c, k in ENTRADAS_INVALIDAS],
+    )
+    def test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx(client_produccion, metodo, ruta, cuerpo, codigo):
+        """RNF11-03: 4xx siempre; si la validación es de la app, ``{"error": ...}`` en español y el código esperado."""
+        respuesta = client_produccion.open(
+            ruta, method=metodo, data=cuerpo, content_type="application/json" if cuerpo is not None else None
+        )
+    
+>       assert respuesta.status_code < 500, f"{metodo} {ruta} dio {respuesta.status_code}"
+E       AssertionError: POST /api/alerts dio 500
+E       assert 500 < 500
+E        +  where 500 = <WrapperTestResponse streamed [500 INTERNAL SERVER ERROR]>.status_code
+
+tests/integration/test_api_entradas_invalidas.py:153: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    meteomonitor:app.py:875 Exception on /api/alerts [POST]
+Traceback (most recent call last):
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "./meteomonitor/controller.py", line 173, in add_alert
+    rule = self._service.add_alert_rule(self._parse_rule(payload))
+  File "./meteomonitor/service.py", line 115, in add_alert_rule
+    if rule.city_id is not None and self._repository.get_city(rule.city_id) is None:
+                                    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "./meteomonitor/repository.py", line 122, in get_city
+    row = conn.execute("SELECT * FROM cities WHERE id = ?", (city_id,)).fetchone()
+          ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OverflowError: Python int too large to convert to SQLite INTEGER
+_ test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[regla-city_id-enorme-1e30] _
+
+client_produccion = <FlaskClient <Flask 'meteomonitor'>>, metodo = 'POST'
+ruta = '/api/alerts'
+cuerpo = '{"metric": "temperature", "operator": ">", "threshold": 30, "city_id": 1000000000000000000000000000000}'
+codigo = 400
+
+    @pytest.mark.parametrize(
+        "metodo, ruta, cuerpo, codigo",
+        [pytest.param(m, r, c, k, id=i) for i, m, r, c, k in ENTRADAS_INVALIDAS],
+    )
+    def test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx(client_produccion, metodo, ruta, cuerpo, codigo):
+        """RNF11-03: 4xx siempre; si la validación es de la app, ``{"error": ...}`` en español y el código esperado."""
+        respuesta = client_produccion.open(
+            ruta, method=metodo, data=cuerpo, content_type="application/json" if cuerpo is not None else None
+        )
+    
+>       assert respuesta.status_code < 500, f"{metodo} {ruta} dio {respuesta.status_code}"
+E       AssertionError: POST /api/alerts dio 500
+E       assert 500 < 500
+E        +  where 500 = <WrapperTestResponse streamed [500 INTERNAL SERVER ERROR]>.status_code
+
+tests/integration/test_api_entradas_invalidas.py:153: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    meteomonitor:app.py:875 Exception on /api/alerts [POST]
+Traceback (most recent call last):
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "./meteomonitor/controller.py", line 173, in add_alert
+    rule = self._service.add_alert_rule(self._parse_rule(payload))
+  File "./meteomonitor/service.py", line 115, in add_alert_rule
+    if rule.city_id is not None and self._repository.get_city(rule.city_id) is None:
+                                    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "./meteomonitor/repository.py", line 122, in get_city
+    row = conn.execute("SELECT * FROM cities WHERE id = ?", (city_id,)).fetchone()
+          ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OverflowError: Python int too large to convert to SQLite INTEGER
+_ test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[historico-ciudad-id-enorme-2e63] _
+
+client_produccion = <FlaskClient <Flask 'meteomonitor'>>, metodo = 'GET'
+ruta = '/api/cities/9223372036854775808/history', cuerpo = None, codigo = 404
+
+    @pytest.mark.parametrize(
+        "metodo, ruta, cuerpo, codigo",
+        [pytest.param(m, r, c, k, id=i) for i, m, r, c, k in ENTRADAS_INVALIDAS],
+    )
+    def test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx(client_produccion, metodo, ruta, cuerpo, codigo):
+        """RNF11-03: 4xx siempre; si la validación es de la app, ``{"error": ...}`` en español y el código esperado."""
+        respuesta = client_produccion.open(
+            ruta, method=metodo, data=cuerpo, content_type="application/json" if cuerpo is not None else None
+        )
+    
+>       assert respuesta.status_code < 500, f"{metodo} {ruta} dio {respuesta.status_code}"
+E       AssertionError: GET /api/cities/9223372036854775808/history dio 500
+E       assert 500 < 500
+E        +  where 500 = <WrapperTestResponse streamed [500 INTERNAL SERVER ERROR]>.status_code
+
+tests/integration/test_api_entradas_invalidas.py:153: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    meteomonitor:app.py:875 Exception on /api/cities/9223372036854775808/history [GET]
+Traceback (most recent call last):
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "./meteomonitor/controller.py", line 154, in history
+    readings = self._service.get_history(city_id, hours)
+  File "./meteomonitor/service.py", line 106, in get_history
+    if self._repository.get_city(city_id) is None:
+       ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "./meteomonitor/repository.py", line 122, in get_city
+    row = conn.execute("SELECT * FROM cities WHERE id = ?", (city_id,)).fetchone()
+          ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OverflowError: Python int too large to convert to SQLite INTEGER
+_ test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[historico-ciudad-id-enorme-1e30] _
+
+client_produccion = <FlaskClient <Flask 'meteomonitor'>>, metodo = 'GET'
+ruta = '/api/cities/1000000000000000000000000000000/history', cuerpo = None
+codigo = 404
+
+    @pytest.mark.parametrize(
+        "metodo, ruta, cuerpo, codigo",
+        [pytest.param(m, r, c, k, id=i) for i, m, r, c, k in ENTRADAS_INVALIDAS],
+    )
+    def test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx(client_produccion, metodo, ruta, cuerpo, codigo):
+        """RNF11-03: 4xx siempre; si la validación es de la app, ``{"error": ...}`` en español y el código esperado."""
+        respuesta = client_produccion.open(
+            ruta, method=metodo, data=cuerpo, content_type="application/json" if cuerpo is not None else None
+        )
+    
+>       assert respuesta.status_code < 500, f"{metodo} {ruta} dio {respuesta.status_code}"
+E       AssertionError: GET /api/cities/1000000000000000000000000000000/history dio 500
+E       assert 500 < 500
+E        +  where 500 = <WrapperTestResponse streamed [500 INTERNAL SERVER ERROR]>.status_code
+
+tests/integration/test_api_entradas_invalidas.py:153: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    meteomonitor:app.py:875 Exception on /api/cities/1000000000000000000000000000000/history [GET]
+Traceback (most recent call last):
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "./meteomonitor/controller.py", line 154, in history
+    readings = self._service.get_history(city_id, hours)
+  File "./meteomonitor/service.py", line 106, in get_history
+    if self._repository.get_city(city_id) is None:
+       ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "./meteomonitor/repository.py", line 122, in get_city
+    row = conn.execute("SELECT * FROM cities WHERE id = ?", (city_id,)).fetchone()
+          ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OverflowError: Python int too large to convert to SQLite INTEGER
+_ test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[borrar-ciudad-id-enorme-2e63] _
+
+client_produccion = <FlaskClient <Flask 'meteomonitor'>>, metodo = 'DELETE'
+ruta = '/api/cities/9223372036854775808', cuerpo = None, codigo = 404
+
+    @pytest.mark.parametrize(
+        "metodo, ruta, cuerpo, codigo",
+        [pytest.param(m, r, c, k, id=i) for i, m, r, c, k in ENTRADAS_INVALIDAS],
+    )
+    def test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx(client_produccion, metodo, ruta, cuerpo, codigo):
+        """RNF11-03: 4xx siempre; si la validación es de la app, ``{"error": ...}`` en español y el código esperado."""
+        respuesta = client_produccion.open(
+            ruta, method=metodo, data=cuerpo, content_type="application/json" if cuerpo is not None else None
+        )
+    
+>       assert respuesta.status_code < 500, f"{metodo} {ruta} dio {respuesta.status_code}"
+E       AssertionError: DELETE /api/cities/9223372036854775808 dio 500
+E       assert 500 < 500
+E        +  where 500 = <WrapperTestResponse streamed [500 INTERNAL SERVER ERROR]>.status_code
+
+tests/integration/test_api_entradas_invalidas.py:153: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    meteomonitor:app.py:875 Exception on /api/cities/9223372036854775808 [DELETE]
+Traceback (most recent call last):
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "./meteomonitor/controller.py", line 119, in delete_favorite
+    if not self._service.remove_favorite(city_id):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "./meteomonitor/service.py", line 67, in remove_favorite
+    return self._repository.delete_city(city_id)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "./meteomonitor/repository.py", line 141, in delete_city
+    cursor = conn.execute("DELETE FROM cities WHERE id = ?", (city_id,))
+OverflowError: Python int too large to convert to SQLite INTEGER
+_ test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[borrar-ciudad-id-enorme-1e30] _
+
+client_produccion = <FlaskClient <Flask 'meteomonitor'>>, metodo = 'DELETE'
+ruta = '/api/cities/1000000000000000000000000000000', cuerpo = None
+codigo = 404
+
+    @pytest.mark.parametrize(
+        "metodo, ruta, cuerpo, codigo",
+        [pytest.param(m, r, c, k, id=i) for i, m, r, c, k in ENTRADAS_INVALIDAS],
+    )
+    def test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx(client_produccion, metodo, ruta, cuerpo, codigo):
+        """RNF11-03: 4xx siempre; si la validación es de la app, ``{"error": ...}`` en español y el código esperado."""
+        respuesta = client_produccion.open(
+            ruta, method=metodo, data=cuerpo, content_type="application/json" if cuerpo is not None else None
+        )
+    
+>       assert respuesta.status_code < 500, f"{metodo} {ruta} dio {respuesta.status_code}"
+E       AssertionError: DELETE /api/cities/1000000000000000000000000000000 dio 500
+E       assert 500 < 500
+E        +  where 500 = <WrapperTestResponse streamed [500 INTERNAL SERVER ERROR]>.status_code
+
+tests/integration/test_api_entradas_invalidas.py:153: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    meteomonitor:app.py:875 Exception on /api/cities/1000000000000000000000000000000 [DELETE]
+Traceback (most recent call last):
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "./meteomonitor/controller.py", line 119, in delete_favorite
+    if not self._service.remove_favorite(city_id):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "./meteomonitor/service.py", line 67, in remove_favorite
+    return self._repository.delete_city(city_id)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "./meteomonitor/repository.py", line 141, in delete_city
+    cursor = conn.execute("DELETE FROM cities WHERE id = ?", (city_id,))
+OverflowError: Python int too large to convert to SQLite INTEGER
+_ test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[borrar-regla-id-enorme-2e63] _
+
+client_produccion = <FlaskClient <Flask 'meteomonitor'>>, metodo = 'DELETE'
+ruta = '/api/alerts/9223372036854775808', cuerpo = None, codigo = 404
+
+    @pytest.mark.parametrize(
+        "metodo, ruta, cuerpo, codigo",
+        [pytest.param(m, r, c, k, id=i) for i, m, r, c, k in ENTRADAS_INVALIDAS],
+    )
+    def test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx(client_produccion, metodo, ruta, cuerpo, codigo):
+        """RNF11-03: 4xx siempre; si la validación es de la app, ``{"error": ...}`` en español y el código esperado."""
+        respuesta = client_produccion.open(
+            ruta, method=metodo, data=cuerpo, content_type="application/json" if cuerpo is not None else None
+        )
+    
+>       assert respuesta.status_code < 500, f"{metodo} {ruta} dio {respuesta.status_code}"
+E       AssertionError: DELETE /api/alerts/9223372036854775808 dio 500
+E       assert 500 < 500
+E        +  where 500 = <WrapperTestResponse streamed [500 INTERNAL SERVER ERROR]>.status_code
+
+tests/integration/test_api_entradas_invalidas.py:153: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    meteomonitor:app.py:875 Exception on /api/alerts/9223372036854775808 [DELETE]
+Traceback (most recent call last):
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "./meteomonitor/controller.py", line 179, in delete_alert
+    if not self._service.remove_alert_rule(rule_id):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "./meteomonitor/service.py", line 123, in remove_alert_rule
+    return self._repository.delete_rule(rule_id)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "./meteomonitor/repository.py", line 244, in delete_rule
+    cursor = conn.execute("DELETE FROM alert_rules WHERE id = ?", (rule_id,))
+OverflowError: Python int too large to convert to SQLite INTEGER
+_ test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[borrar-regla-id-enorme-1e30] _
+
+client_produccion = <FlaskClient <Flask 'meteomonitor'>>, metodo = 'DELETE'
+ruta = '/api/alerts/1000000000000000000000000000000', cuerpo = None
+codigo = 404
+
+    @pytest.mark.parametrize(
+        "metodo, ruta, cuerpo, codigo",
+        [pytest.param(m, r, c, k, id=i) for i, m, r, c, k in ENTRADAS_INVALIDAS],
+    )
+    def test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx(client_produccion, metodo, ruta, cuerpo, codigo):
+        """RNF11-03: 4xx siempre; si la validación es de la app, ``{"error": ...}`` en español y el código esperado."""
+        respuesta = client_produccion.open(
+            ruta, method=metodo, data=cuerpo, content_type="application/json" if cuerpo is not None else None
+        )
+    
+>       assert respuesta.status_code < 500, f"{metodo} {ruta} dio {respuesta.status_code}"
+E       AssertionError: DELETE /api/alerts/1000000000000000000000000000000 dio 500
+E       assert 500 < 500
+E        +  where 500 = <WrapperTestResponse streamed [500 INTERNAL SERVER ERROR]>.status_code
+
+tests/integration/test_api_entradas_invalidas.py:153: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    meteomonitor:app.py:875 Exception on /api/alerts/1000000000000000000000000000000 [DELETE]
+Traceback (most recent call last):
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "./.venv/lib/python3.15/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "./meteomonitor/controller.py", line 179, in delete_alert
+    if not self._service.remove_alert_rule(rule_id):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "./meteomonitor/service.py", line 123, in remove_alert_rule
+    return self._repository.delete_rule(rule_id)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "./meteomonitor/repository.py", line 244, in delete_rule
+    cursor = conn.execute("DELETE FROM alert_rules WHERE id = ?", (rule_id,))
+OverflowError: Python int too large to convert to SQLite INTEGER
 ================================ tests coverage ================================
 _______________ coverage: platform darwin, python 3.15.2-final-0 _______________
 
 Name                                   Stmts   Miss  Cover   Missing
 --------------------------------------------------------------------
-meteomonitor/__init__.py                  39      7    82%   21, 32-34, 57-60
+meteomonitor/__init__.py                  39      4    90%   21, 32-34
 meteomonitor/config.py                    73      1    99%   97
-meteomonitor/controller.py               160     94    41%   61, 67, 75-94, 99, 102-116, 119-121, 126-141, 144-157, 162, 165-176, 179-181, 187, 192, 204, 209-218, 228, 239-249, 253-258, 262-265
-meteomonitor/models.py                    55      3    95%   72-73, 99
+meteomonitor/controller.py               160      1    99%   61
+meteomonitor/models.py                    55      1    98%   99
 meteomonitor/providers/__init__.py         0      0   100%
 meteomonitor/providers/base.py             8      0   100%
 meteomonitor/providers/demo.py            61      0   100%
-meteomonitor/providers/open_meteo.py      79      2    97%   47-48
-meteomonitor/repository.py                87     47    46%   89-110, 121-123, 126-131, 134-136, 140-142, 153-180, 184-189, 193-198, 202-206, 212-219, 228-230, 243-245, 251, 265
-meteomonitor/service.py                   79     50    37%   45, 54-63, 67, 70, 82-99, 106-109, 115-117, 120, 123, 135-145, 149-150, 154-155, 158-160
+meteomonitor/providers/open_meteo.py      76      0   100%
+meteomonitor/repository.py                87      1    99%   108
+meteomonitor/service.py                   79      0   100%
 --------------------------------------------------------------------
-TOTAL                                    641    204    68%
-============================= 326 passed in 1.03s ==============================
+TOTAL                                    638      8    99%
+=========================== short test summary info ============================
+FAILED tests/integration/test_api_entradas_invalidas.py::test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[regla-city_id-enorme-2e63]
+FAILED tests/integration/test_api_entradas_invalidas.py::test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[regla-city_id-enorme-1e30]
+FAILED tests/integration/test_api_entradas_invalidas.py::test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[historico-ciudad-id-enorme-2e63]
+FAILED tests/integration/test_api_entradas_invalidas.py::test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[historico-ciudad-id-enorme-1e30]
+FAILED tests/integration/test_api_entradas_invalidas.py::test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[borrar-ciudad-id-enorme-2e63]
+FAILED tests/integration/test_api_entradas_invalidas.py::test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[borrar-ciudad-id-enorme-1e30]
+FAILED tests/integration/test_api_entradas_invalidas.py::test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[borrar-regla-id-enorme-2e63]
+FAILED tests/integration/test_api_entradas_invalidas.py::test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx[borrar-regla-id-enorme-1e30]
+======================== 8 failed, 601 passed in 7.44s =========================
