@@ -26,3 +26,11 @@ Registro de cada petición durante la creación del entorno de pruebas asistida 
 - Decisiones: el bloqueo cubre `connect`, `connect_ex` y `getaddrinfo`, y anota cada intento para fallar aunque se capture la excepción; los marcadores se asignan por carpeta; se añadió `network_guard.py` y `test_fakes.py`, que no estaban en el plan.
 - Verificado: `setup_tests.sh` desde una copia limpia (venv nuevo); `pytest -m "not e2e"` → 11 en verde, cobertura 50 %; Chromium se lanza; con pruebas temporales (ya borradas) una red escondida tras un `except` y un archivo nuevo en `instance/` hacen fallar; hashes de `instance/` iguales antes y después.
 - No verificado: ninguna prueba e2e (aún no hay); `--headed`; Linux; `setup_tests.sh` sin internet.
+
+### [T-03] Pruebas unitarias — 2026-12-14
+- Objetivo: iteración 2 del plan: RF04-02, RF08-01/02, RF09-01…05, RNF01-01…04, OpenMeteoClient (RF01-02/04/05, RF06-05, RF10-07/08) y DemoWeatherClient (RF13-01…04).
+- Archivos creados: `tests/unit/test_models.py` (138 pruebas), `test_config.py` (49), `test_demo.py` (63) y `test_open_meteo.py` (65). Con las 9 anteriores, `-m unit` ejecuta 324: 322 en verde y 2 en rojo.
+- Rojas (la app no cumple RNF-06 / RF-01; no se tocó): (1) `{"results": "texto"}` en geocoding devuelve `[]` en lugar de `ConnectionError`; (2) un resultado con `"name": null` aparece con el nombre «None» en lugar de descartarse (RF01-05).
+- Decisiones: el texto exacto de `describe()` solo se fija para temperatura (ejemplo de RF-09); no se prueba el máximo/mínimo de `REFRESH_SECONDS` ni los booleanos distintos de 0/1 (no están en los requisitos); la alerta de Sevilla y Dubái se prueba a las 15:00 UTC en 4 fechas (A-7); Tarifa solo debe ser la de más viento.
+- Cobertura con `-m unit`: models 95 %, config 99 %, providers 100 % (demo 100 %, open_meteo 100 %, base 100 %); total 60 %.
+- No verificado: que las pruebas detecten errores inyectados (es T-05).
