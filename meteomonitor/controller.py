@@ -58,11 +58,7 @@ class DashboardController:
     # --- Página y estado -----------------------------------------------------
 
     def index(self):
-        return render_template(
-            "index.html",
-            demo=self._config.demo,
-            refresh_seconds=self._config.refresh_seconds,
-        )
+        return render_template("index.html")
 
     def health(self):
         return jsonify(status="ok")
