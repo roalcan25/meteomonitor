@@ -4,6 +4,7 @@
 > Fuente de verdad: [01-definicion.md](01-definicion.md) (RF, RNF, criterios de aceptación y casos de uso).
 > El resultado esperado de cada caso sale del requisito; el código solo se usa para saber cómo invocar cada parte.
 > Si una prueba falla porque el código no cumple el requisito, no se adapta la prueba: se informa y decide el usuario.
+> Estado final de la ejecución en el §10 (T-06).
 > Revisado en T-02: RNF-11 sube a Alta, RF-04 a Media, se elimina RNF08-01 (fuera del alcance) y se añade el caso de CU-03 2a (RF05-08 y RF05-09).
 
 ---
@@ -320,3 +321,177 @@ Tipos: **U** = unitaria, **I** = integración, **E** = interfaz (Playwright). Pr
 | 6 | T-07 | Suite completa con cobertura, matriz actualizada con los nombres reales de las pruebas, estado final en este documento y README comprobado desde un clon limpio. Sin pruebas nuevas. | Log de la suite completa en verde y README seguido tal cual. |
 
 Cada iteración va en su rama `feature/t-xx`, con commits que empiezan por el ID del prompt y un PR a `develop` que fusiona el usuario.
+
+---
+
+## 10. Estado final (T-06, 2026-12-14)
+
+Resultado de ejecutar el plan. Todo lo anterior (§1 a §9) se conserva tal como se diseñó, con los cambios
+de T-02 anotados arriba; este apartado recoge lo que se hizo y lo que no.
+
+### 10.1 Pruebas por tipo
+
+| Tipo | Pruebas | Por archivo |
+|------|--------:|-------------|
+| Unitarias | **324** | `test_bloqueo_red.py` (4), `test_config.py` (49), `test_demo.py` (63), `test_fakes.py` (5), `test_models.py` (138), `test_open_meteo.py` (65) |
+| Integración | **285** | `test_api_alertas.py` (62), `test_api_ciudades.py` (49), `test_api_entradas_invalidas.py` (93), `test_api_panel.py` (25), `test_arranque.py` (5), `test_humo.py` (2), `test_repository.py` (21), `test_service.py` (28) |
+| Interfaz (Playwright) | **13** | `test_interfaz.py` (13) |
+| **Total** | **622** | todas en verde (`docs/evidencias/T-06_suite_completa.log`) |
+
+Los 89 casos de la matriz (§6) tienen al menos una prueba; ninguna prueba cita un ID que no esté en la matriz.
+Los casos que cambiaron respecto al diseño: se eliminó RNF08-01 (T-02), se añadieron RF05-08 y RF05-09 (T-02), RNF11-03
+(T-01/T-02) y, solo en el e2e, «cancelar la confirmación» (CU-02 2a) y el flujo completo sin errores de consola (E2E-CON).
+La prueba de RF10-09 se llama `test_rf10_09_ui_aviso_sin_conexion_solo_interfaz`.
+
+### 10.2 Cobertura y criterio de salida
+
+Cobertura de líneas del paquete `meteomonitor` con la suite completa: **99 %** (641 sentencias, 7 sin cubrir); objetivo del plan: ≥ 85 %.
+Sin cubrir: `__init__.py` 21 (`_utc_now`, el reloj real) y 32-34 (el manejador de log), `config.py` 97 (`HOST` vacío),
+`models.py` 99 (`Reading.value_of` con una métrica inválida) y `repository.py` 108 (un `raise` defensivo). Ninguna es de prioridad Alta.
+Con `-m "not e2e"` la cobertura también era del 99 % y `controller.py` quedaba al 99 % (`index`); el e2e cubre esa línea.
+
+| Criterio de §8 | Resultado |
+|----------------|-----------|
+| 1. Todas las pruebas en verde | Sí: 622 de 622 (`T-06_suite_completa.log`). |
+| 2. Ninguna llamada de red | Sí: el bloqueo de sockets (T-02) y, en el e2e, el aborto de peticiones externas del navegador, con comprobación al terminar cada prueba. Se verificó con pruebas temporales que ambas guardas hacen fallar. |
+| 3. Cobertura ≥ 85 % | Sí: 99 %. |
+| 4. Oráculo (T-05) | Sí: los 3 errores inyectados los detecta al menos una prueba (ver §10.4). |
+| 5. `instance/` sin cambios | Sí: hashes iguales antes y después, y la guarda de sesión lo vigila. |
+| 6. Diferencias requisito/código informadas y decididas por el usuario | Sí: 3 defectos, ver §10.3. |
+
+### 10.3 Defectos encontrados por las pruebas y corregidos
+
+Las pruebas no se modificaron para que pasaran: se dejaron en rojo, el usuario decidió y se corrigió la aplicación.
+
+| Iteración | Defecto | Requisito | Pruebas que lo detectaron | Corrección |
+|-----------|---------|-----------|---------------------------|------------|
+| T-03 → T-03b (`32aaf04`, PR #9) | Con `{"results": "texto"}` en geocoding, `search_cities` devolvía `[]` en lugar de `ConnectionError`. | RNF-06 | `test_rf10_07_una_busqueda_con_estructura_inesperada_es_connectionerror[results-es-un-texto]` | `open_meteo.py`: si `results` existe y no es una lista, lanza `ConnectionError`. |
+| T-03 → T-03b (`32aaf04`, PR #9) | Un resultado con `"name": null` se devolvía con el nombre «None». | RF-01 | `test_rf01_05_un_resultado_sin_nombre_o_sin_coordenadas_no_aparece[nombre-nulo]` | `open_meteo.py`: se descartan los nombres nulos o vacíos. |
+| T-04 → T-05 (`3f477b1`, PR #11) | Un id ≥ 2⁶³ lanzaba `OverflowError` de SQLite y daba un 500 en `DELETE /api/cities/<id>`, `GET /api/cities/<id>/history`, `DELETE /api/alerts/<id>` y en el `city_id` de `POST /api/alerts`. | RNF-11 | `test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx` (8 casos `*-id-enorme-*` y `regla-city_id-enorme-*`) | `controller.py`: se compara con 2⁶³ − 1 antes de consultar: 404 en las rutas con id y 400 en el `city_id`. |
+
+Además, en T-04 se quitó un `except` inalcanzable de `search_cities` (`387b520`, PR #10), sin cambio de comportamiento.
+Las evidencias de los fallos previos a la corrección están en `T-03_unit_con_fallos.log` y `T-04_integration_con_fallos.log`.
+
+### 10.4 Comprobación del oráculo (T-05)
+
+Cada error se introdujo temporalmente en la aplicación, se ejecutó `-m "not e2e"` (609 pruebas) y se revirtió; los errores no se confirmaron en ningún commit.
+
+| Error inyectado | Pruebas en rojo | Ejemplos | Log |
+|-----------------|----------------:|----------|-----|
+| (a) `AlertRule` trata `>` como `>=` | 8 | `test_rf09_01_valor_igual_al_umbral`, `test_rf09_03_cada_metrica_evalua_su_propio_valor` | `T-05_oraculo_a.log` |
+| (b) La caché ignora el TTL | 14 | `test_rf05_01_…`, `test_rf05_04_…` (servicio y API), `test_rf05_06_…`, `test_rf10_04_…` | `T-05_oraculo_b.log` |
+| (c) Con la API caída no se marca `offline` | 10 | `test_rf10_01_…`, `test_rf10_02_…`, `test_rf10_06_…` (cliente real, 5 casos) | `T-05_oraculo_c.log` |
+
+### 10.5 Limitaciones de las pruebas
+
+1. **La igualdad con el umbral solo se cubre en las unitarias.** El error (a) lo detectan únicamente `test_rf09_01_*` y `test_rf09_03_*`
+   (`tests/unit/test_models.py`); ninguna prueba de integración ni e2e usa una lectura exactamente igual al umbral. Una regresión de
+   `>` frente a `>=` que se introdujera fuera de `AlertRule` (por ejemplo, en el servicio) pasaría inadvertida.
+2. **El oráculo de RF-12 depende de la caché.** Con el error (b), 6 de las 14 pruebas en rojo (`test_rf12_01`, `_02` y `_04`, que cuentan
+   todas las lecturas guardadas) fallan por un efecto secundario: al saltarse la caché, la llamada a la API añade 25 lecturas y la cuenta
+   ya no coincide, aunque la purga sea correcta. Las pruebas de RF-12 no aíslan la retención de la caché.
+3. **Solo Chromium** y, por defecto, en modo *headless*; no se prueban otros navegadores ni sistemas (solo macOS), ni la apariencia
+   (colores, borde rojo de la alerta, diseño *responsive* de RNF-10): las capturas se guardan como evidencia, pero no se comparan.
+4. **El refresco automático del navegador (RF-05, cliente)** no se prueba: no se espera el intervalo real ni se usa el reloj de Playwright.
+5. **RF-13 (a), «desconectar el wifi»,** se sustituye por el bloqueo de sockets y el aborto de peticiones externas del navegador.
+6. **RF10-09 solo verifica la interfaz:** `/api/dashboard` está interceptado, así que la resiliencia del servidor se prueba en integración (RF10-01 a RF10-06).
+7. **Los datos del modo demo dependen de la hora:** el e2e usa un reloj fijo a las 15:00 UTC (A-7); Tarifa solo se prueba como «la ciudad con más viento».
+8. **Los mensajes de error se comprueban como «en español»** con una lista de palabras frecuentes, no literalmente (salvo los que fija el requisito).
+9. **Un solo oráculo de 3 errores:** no se hizo una prueba de mutación sistemática; el resultado solo garantiza esos 3 tipos de fallo.
+10. **Fuera del alcance (§2):** la API real de Open-Meteo, gunicorn (RNF-02), RNF-03, RNF-05, RNF-08, RNF-12, RNF-14 y la concurrencia sobre SQLite.
+
+### 10.6 Matriz de trazabilidad con los nombres reales de las pruebas
+
+Cada fila es un caso de la matriz de §6; entre paréntesis (×n) el número de pruebas que genera `parametrize`.
+
+| Caso | Pruebas |
+|------|---------|
+| RF01-01 | `test_api_ciudades.py::test_rf01_01_la_busqueda_devuelve_las_ciudades_con_los_campos_del_requisito` |
+| RF01-02 | `test_open_meteo.py::test_rf01_02_cada_ciudad_trae_nombre_region_pais_latitud_longitud_y_zona_horaria`<br>`test_open_meteo.py::test_rf01_02_devuelve_como_maximo_10_resultados_aunque_la_api_envie_mas`<br>`test_open_meteo.py::test_rf01_02_la_peticion_pide_10_resultados_en_espanol` |
+| RF01-03 | `test_api_ciudades.py::test_rf01_03_la_busqueda_pide_como_maximo_10_resultados_al_proveedor` |
+| RF01-04 | `test_api_ciudades.py::test_rf01_04_sin_coincidencias_la_respuesta_es_200_con_lista_vacia`<br>`test_open_meteo.py::test_rf01_04_sin_coincidencias_devuelve_una_lista_vacia` ×2 |
+| RF01-05 | `test_open_meteo.py::test_rf01_05_un_resultado_sin_nombre_o_sin_coordenadas_no_aparece` ×6 |
+| RF01-06 | `test_api_ciudades.py::test_rf01_06_q_ausente_vacia_o_de_menos_de_2_caracteres_da_400` ×6 |
+| RF01-07 | `test_api_ciudades.py::test_rf01_07_a_08_longitudes_validas_de_2_a_100_caracteres_dan_200` ×3 |
+| RF01-08 | `test_api_ciudades.py::test_rf01_07_a_08_longitudes_validas_de_2_a_100_caracteres_dan_200` ×3 |
+| RF01-09 | `test_api_ciudades.py::test_rf01_09_una_busqueda_de_101_caracteres_da_400` |
+| RF11-01 | `test_api_ciudades.py::test_rf11_01_si_el_proveedor_no_responde_la_busqueda_da_503_con_el_texto_del_requisito` |
+| RF11-02 | `test_api_ciudades.py::test_rf11_02_tras_un_503_el_resto_de_la_app_sigue_funcionando` |
+| RF11-03 | `test_api_ciudades.py::test_rf11_03_con_el_cliente_real_y_una_sesion_falsa_la_busqueda_da_503_y_nunca_500` ×4 |
+| RF02-01 | `test_api_ciudades.py::test_rf02_01_una_ciudad_anadida_aparece_en_la_lista_y_en_el_panel` |
+| RF02-02 | `test_api_ciudades.py::test_rf02_02_repetir_la_misma_ciudad_da_409_y_no_se_duplica` |
+| RF02-03 | `test_api_ciudades.py::test_rf02_03_coordenadas_iguales_al_redondear_a_4_decimales_dan_409` ×4 |
+| RF02-04 | `test_api_ciudades.py::test_rf02_04_coordenadas_que_difieren_en_el_4_decimal_son_otra_ciudad` ×3 |
+| RF02-05 | `test_api_ciudades.py::test_rf02_05_cuerpos_no_validos_dan_400_y_no_guardan_nada` ×8 |
+| RF02-06 | `test_api_ciudades.py::test_rf02_06_coordenadas_en_el_limite_del_rango_son_validas` ×4 |
+| RF02-07 | `test_repository.py::test_rf02_07_anadir_dos_veces_las_mismas_coordenadas_devuelve_la_existente`<br>`test_repository.py::test_rf02_07_coordenadas_distintas_son_otra_ciudad` ×3 |
+| RF02-08 | `test_interfaz.py::test_rf02_08_buscar_sevilla_y_anadirla_muestra_su_tarjeta` |
+| RF03-01 | `test_api_ciudades.py::test_rf03_01_eliminar_una_ciudad_da_204_y_desaparece_de_la_lista_y_del_panel` |
+| RF03-02 | `test_api_ciudades.py::test_rf03_02_eliminar_una_ciudad_borra_sus_lecturas_y_sus_reglas_pero_no_las_globales`<br>`test_repository.py::test_rf03_02_borrar_una_ciudad_borra_sus_lecturas_y_sus_reglas_pero_no_lo_demas` |
+| RF03-03 | `test_api_ciudades.py::test_rf03_03_eliminar_dos_veces_la_misma_ciudad_da_404_la_segunda`<br>`test_api_ciudades.py::test_rf03_03_eliminar_un_id_inexistente_da_404` ×3<br>`test_repository.py::test_rf03_03_borrar_una_ciudad_que_no_existe_devuelve_false` |
+| RF03-04 | `test_interfaz.py::test_rf03_04_cancelar_la_confirmacion_no_borra_nada`<br>`test_interfaz.py::test_rf03_04_eliminar_aceptando_la_confirmacion_quita_la_tarjeta` |
+| RF04-01 | `test_api_panel.py::test_rf04_01_el_panel_trae_los_5_datos_y_el_estado_del_cielo_en_espanol` |
+| RF04-02 | `test_models.py::test_rf04_02_codigo_desconocido_da_un_texto_no_vacio` ×3<br>`test_models.py::test_rf04_02_todos_los_codigos_wmo_estan_traducidos` ×28<br>`test_models.py::test_rf04_02_traduce_el_codigo_wmo_a_texto_en_espanol` ×3 |
+| RF04-03 | `test_interfaz.py::test_rf04_03_la_tarjeta_muestra_los_5_datos_con_sus_unidades_y_el_estado_en_espanol` |
+| RF05-01 | `test_service.py::test_rf05_01_un_segundo_antes_del_ttl_se_sirve_la_cache_sin_llamar_a_la_api` |
+| RF05-02 | `test_service.py::test_rf05_02_con_el_ttl_exacto_ya_se_llama_a_la_api` |
+| RF05-03 | `test_service.py::test_rf05_03_un_segundo_despues_del_ttl_se_llama_a_la_api` |
+| RF05-04 | `test_api_panel.py::test_rf05_04_dos_peticiones_seguidas_al_panel_hacen_una_sola_llamada_externa`<br>`test_service.py::test_rf05_04_dos_consultas_seguidas_hacen_como_mucho_una_llamada_por_ciudad` |
+| RF05-05 | `test_service.py::test_rf05_05_la_cache_se_mide_con_fetched_at_y_no_con_observed_at` ×2 |
+| RF05-06 | `test_service.py::test_rf05_06_con_cache_ttl_seconds_60_el_limite_esta_en_60_segundos` ×4 |
+| RF05-07 | `test_api_panel.py::test_rf05_07_status_da_el_intervalo_configurado`<br>`test_api_panel.py::test_rf05_07_status_da_el_intervalo_de_refresco_por_defecto` |
+| RF05-08 | `test_api_panel.py::test_rf05_08_el_panel_sin_favoritas_da_200_con_lista_vacia` |
+| RF05-09 | `test_interfaz.py::test_rf05_09_el_panel_vacio_invita_a_buscar_una_ciudad` |
+| RF06-01 | `test_api_ciudades.py::test_rf06_01_al_anadir_una_favorita_por_la_api_se_guardan_sus_ultimas_24_horas`<br>`test_repository.py::test_rf06_01_se_guardan_todas_las_lecturas_enviadas`<br>`test_service.py::test_rf06_01_al_anadir_una_favorita_se_cargan_sus_ultimas_24_horas`<br>`test_service.py::test_rf06_01_anadir_una_ciudad_que_ya_existe_no_vuelve_a_llamar_a_la_api` |
+| RF06-02 | `test_repository.py::test_rf06_02_guardar_dos_veces_la_misma_lectura_no_la_duplica_y_actualiza_fetched_at` |
+| RF06-03 | `test_service.py::test_rf06_03_la_lectura_obtenida_al_consultar_el_panel_queda_guardada` |
+| RF06-04 | `test_api_ciudades.py::test_rf06_04_si_la_api_externa_falla_al_anadir_la_ciudad_se_guarda_igualmente`<br>`test_service.py::test_rf06_04_si_el_proveedor_falla_al_anadir_la_ciudad_se_guarda_sin_lecturas` |
+| RF06-05 | `test_open_meteo.py::test_rf06_05_cada_hora_conserva_sus_propios_valores`<br>`test_open_meteo.py::test_rf06_05_el_historico_va_ordenado_de_mas_antiguo_a_mas_reciente`<br>`test_open_meteo.py::test_rf06_05_historico_solo_de_las_ultimas_24h_sin_prevision_futura`<br>`test_open_meteo.py::test_rf06_05_la_peticion_pide_actual_y_horas_de_ayer_y_hoy_en_unixtime_y_kmh`<br>`test_open_meteo.py::test_rf06_05_lectura_actual_con_los_5_datos`<br>`test_open_meteo.py::test_rf06_05_una_hora_con_un_valor_nulo_se_omite` ×5 |
+| RF07-01 | `test_api_panel.py::test_rf07_01_el_historico_de_24_horas_va_ordenado_y_en_tiempo_unix`<br>`test_api_panel.py::test_rf07_01_sin_el_parametro_hours_se_usan_las_ultimas_24_horas`<br>`test_repository.py::test_rf07_01_el_historico_sale_ordenado_por_hora_y_solo_de_esa_ciudad` |
+| RF07-02 | `test_api_panel.py::test_rf07_02_hours_1_y_168_son_validos` ×2 |
+| RF07-03 | `test_api_panel.py::test_rf07_03_hours_fuera_de_rango_o_no_numerico_da_400` ×7 |
+| RF07-04 | `test_api_panel.py::test_rf07_04_el_historico_de_una_ciudad_inexistente_da_404` |
+| RF07-05 | `test_api_panel.py::test_rf07_05_una_ciudad_sin_lecturas_da_200_con_lista_vacia`<br>`test_repository.py::test_rf07_05_una_ciudad_sin_lecturas_da_una_lista_vacia` |
+| RF07-06 | `test_interfaz.py::test_rf07_06_al_seleccionar_la_tarjeta_se_dibuja_la_grafica_de_24_horas` |
+| RF08-01 | `test_api_alertas.py::test_rf08_01_se_crea_una_regla_con_cada_metrica_y_operador_y_aparece_en_la_lista` ×32<br>`test_api_alertas.py::test_rf08_01_una_regla_sin_city_id_es_global_y_la_lista_vacia_empieza_vacia`<br>`test_repository.py::test_rf08_01_las_reglas_se_guardan_con_id_y_se_listan_en_orden`<br>`test_models.py::test_rf08_01_acepta_las_4_metricas_y_los_4_operadores` ×32 |
+| RF08-02 | `test_api_alertas.py::test_rf08_02_un_cuerpo_que_no_es_una_regla_da_400` ×4<br>`test_api_alertas.py::test_rf08_02_una_regla_a_la_que_le_falta_un_campo_obligatorio_da_400` ×3<br>`test_api_alertas.py::test_rf08_02_una_regla_con_algun_valor_no_valido_da_400_y_no_se_guarda` ×18<br>`test_models.py::test_rf08_02_rechaza_un_operador_no_permitido` ×8<br>`test_models.py::test_rf08_02_rechaza_una_metrica_no_permitida` ×6 |
+| RF08-03 | `test_api_alertas.py::test_rf08_03_eliminar_dos_veces_la_misma_regla_da_404_la_segunda`<br>`test_api_alertas.py::test_rf08_03_eliminar_una_regla_existente_da_204_y_desaparece_de_la_lista`<br>`test_api_alertas.py::test_rf08_03_eliminar_una_regla_inexistente_da_404` ×2<br>`test_repository.py::test_rf08_03_borrar_una_regla_existente_y_una_inexistente` |
+| RF09-01 | `test_models.py::test_rf09_01_valor_igual_al_umbral` ×16 |
+| RF09-02 | `test_models.py::test_rf09_02_salta_solo_cuando_se_cumple_la_comparacion` ×19 |
+| RF09-03 | `test_models.py::test_rf09_03_cada_metrica_evalua_su_propio_valor` ×4 |
+| RF09-04 | `test_models.py::test_rf09_04_una_regla_global_aplica_a_todas_y_la_de_ciudad_solo_a_la_suya` ×8 |
+| RF09-05 | `test_models.py::test_rf09_05_el_texto_incluye_el_nombre_y_la_unidad_de_la_metrica` ×4<br>`test_models.py::test_rf09_05_el_texto_muestra_el_operador_y_el_umbral` ×4<br>`test_models.py::test_rf09_05_texto_de_la_regla_del_ejemplo_del_requisito`<br>`test_models.py::test_rf09_05_umbrales_negativos_y_decimales_en_el_texto` ×2 |
+| RF09-06 | `test_api_panel.py::test_rf09_06_las_alertas_cumplidas_salen_con_id_y_texto_en_el_panel`<br>`test_service.py::test_rf09_06_cada_ciudad_recibe_las_reglas_globales_y_las_suyas_pero_no_las_de_otra` |
+| RF09-07 | `test_service.py::test_rf09_07_una_ciudad_sin_lectura_no_tiene_alertas_y_no_da_error` |
+| RF09-08 | `test_interfaz.py::test_rf09_08_la_alerta_marca_la_tarjeta_y_al_borrar_la_regla_la_marca_desaparece` |
+| RF10-01 | `test_repository.py::test_rf10_01_la_ultima_lectura_es_la_de_instante_mas_reciente_sin_importar_el_orden_de_guardado`<br>`test_service.py::test_rf10_01_con_la_api_caida_y_la_lectura_caducada_se_devuelve_la_ultima_guardada` |
+| RF10-02 | `test_repository.py::test_rf10_02_sin_lecturas_no_hay_ultima_lectura`<br>`test_service.py::test_rf10_02_con_la_api_caida_y_sin_datos_guardados_no_hay_lectura` |
+| RF10-03 | `test_api_panel.py::test_rf10_03_con_la_api_caida_el_panel_responde_200_con_datos_guardados_y_sin_datos`<br>`test_service.py::test_rf10_03_una_ciudad_con_datos_y_otra_sin_ellos_conviven_con_la_api_caida` |
+| RF10-04 | `test_service.py::test_rf10_04_con_la_api_caida_pero_la_cache_vigente_no_hay_aviso_de_sin_conexion` |
+| RF10-05 | `test_service.py::test_rf10_05_cuando_vuelve_la_api_el_aviso_desaparece_en_el_siguiente_refresco` |
+| RF10-06 | `test_api_panel.py::test_rf10_06_con_el_cliente_real_y_respuestas_rotas_el_panel_da_200_y_nunca_500` ×5 |
+| RF10-07 | `test_open_meteo.py::test_rf10_07_un_fallo_de_red_http_o_json_se_convierte_en_connectionerror` ×28<br>`test_open_meteo.py::test_rf10_07_una_busqueda_con_estructura_inesperada_es_connectionerror` ×2<br>`test_open_meteo.py::test_rf10_07_una_prevision_con_estructura_inesperada_es_connectionerror` ×11 |
+| RF10-08 | `test_open_meteo.py::test_rf10_08_cada_peticion_lleva_el_timeout_del_cliente` ×3 |
+| RF10-09 | `test_interfaz.py::test_rf10_09_ui_aviso_sin_conexion_solo_interfaz` |
+| RF12-01 | `test_repository.py::test_rf12_01_una_lectura_de_exactamente_la_retencion_se_conserva`<br>`test_service.py::test_rf12_01_una_lectura_de_exactamente_7_dias_se_conserva_al_consultar_el_panel` |
+| RF12-02 | `test_repository.py::test_rf12_02_una_lectura_de_7_dias_y_1_segundo_se_borra`<br>`test_service.py::test_rf12_02_una_lectura_de_7_dias_y_1_segundo_se_borra_al_consultar_el_panel` |
+| RF12-03 | `test_repository.py::test_rf12_03_la_purga_afecta_a_todas_las_ciudades_y_cuenta_lo_borrado`<br>`test_service.py::test_rf12_03_al_guardar_lecturas_se_purgan_las_antiguas_de_otras_ciudades` |
+| RF12-04 | `test_service.py::test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos` ×4 |
+| RF13-01 | `test_demo.py::test_rf13_01_misma_ciudad_e_instante_dan_los_mismos_datos` ×10 |
+| RF13-02 | `test_demo.py::test_rf13_02_devuelve_la_lectura_actual_y_24_lecturas_horarias_ordenadas` ×4<br>`test_demo.py::test_rf13_02_los_datos_sinteticos_son_fisicamente_plausibles` ×10 |
+| RF13-03 | `test_demo.py::test_rf13_03_el_buscador_encuentra_cada_ciudad_del_json_por_su_nombre` ×10<br>`test_demo.py::test_rf13_03_la_busqueda_no_distingue_tildes_ni_mayusculas` ×9<br>`test_demo.py::test_rf13_03_la_busqueda_respeta_el_limite_de_resultados` ×3<br>`test_demo.py::test_rf13_03_sin_coincidencias_devuelve_una_lista_vacia` |
+| RF13-04 | `test_demo.py::test_rf13_04_sevilla_y_dubai_superan_30_grados_a_media_tarde` ×8<br>`test_demo.py::test_rf13_04_tarifa_es_la_ciudad_con_mas_viento` ×8 |
+| RF13-05 | `test_arranque.py::test_rf13_05_el_modo_demo_funciona_sin_red_y_con_su_propia_bd_vacia` |
+| RF13-06 | `test_interfaz.py::test_rf13_06_el_distintivo_modo_demo_y_ninguna_peticion_fuera_de_127_0_0_1` |
+| RNF01-01 | `test_config.py::test_rnf01_01_el_modo_normal_usa_la_bd_normal_y_el_demo_la_de_demo`<br>`test_config.py::test_rnf01_01_sin_variables_se_usan_los_valores_por_defecto` ×12 |
+| RNF01-02 | `test_config.py::test_rnf01_02_los_parametros_se_leen_del_entorno_del_proceso`<br>`test_config.py::test_rnf01_02_un_valor_valido_se_aplica` ×14<br>`test_config.py::test_rnf01_02_una_ruta_absoluta_se_respeta` |
+| RNF01-03 | `test_config.py::test_rnf01_03_un_valor_no_valido_detiene_el_arranque_con_un_mensaje_claro` ×18 |
+| RNF01-04 | `test_config.py::test_rnf01_04_la_ruta_relativa_se_resuelve_respecto_a_la_carpeta_app`<br>`test_config.py::test_rnf01_04_las_rutas_por_defecto_no_dependen_del_directorio_de_trabajo` |
+| RNF01-05 | `test_arranque.py::test_rnf01_05_host_puerto_y_debug_se_toman_del_entorno`<br>`test_arranque.py::test_rnf01_05_sin_mas_variables_que_la_ruta_de_la_bd_arranca_en_127_0_0_1_8000`<br>`test_arranque.py::test_rnf01_05_una_variable_no_valida_detiene_el_arranque_con_codigo_1_y_sin_servidor` |
+| RNF04-01 | `test_arranque.py::test_rnf04_01_create_app_crea_el_directorio_y_las_tablas_y_se_puede_repetir`<br>`test_repository.py::test_rnf04_01_init_schema_crea_el_directorio_y_las_tres_tablas`<br>`test_repository.py::test_rnf04_01_init_schema_se_puede_repetir_sin_perder_datos` |
+| RNF09-01 | `test_interfaz.py::test_rnf09_01_chart_js_sale_de_static_vendor_y_no_hay_ninguna_peticion_a_un_cdn` |
+| RNF11-01 | `test_api_ciudades.py::test_rnf11_01_un_nombre_con_codigo_sql_se_guarda_literal_y_la_app_sigue_funcionando`<br>`test_repository.py::test_rnf11_01_un_nombre_con_codigo_sql_se_guarda_literal_y_las_tablas_siguen` |
+| RNF11-03 | `test_api_entradas_invalidas.py::test_rnf11_03_ninguna_entrada_invalida_da_un_error_5xx` ×92<br>`test_api_entradas_invalidas.py::test_rnf11_03_tras_todas_las_entradas_invalidas_la_app_sigue_en_pie` |
+| RNF11-02 | `test_interfaz.py::test_rnf11_02_un_nombre_con_html_se_muestra_como_texto_y_no_se_interpreta` |
+| RNF13-01 | `test_interfaz.py::test_rnf13_01_el_pie_indica_la_atribucion_a_open_meteo_con_enlace` |
+| E2E-CON | `test_interfaz.py::test_e2e_con_el_flujo_completo_no_registra_errores_en_la_consola` |

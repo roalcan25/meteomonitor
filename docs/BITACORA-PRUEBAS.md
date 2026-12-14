@@ -59,3 +59,12 @@ Registro de cada petición durante la creación del entorno de pruebas asistida 
 - Debilidad: con (b), las pruebas de RF-12 fallan por un efecto secundario (cuentan también las 25 lecturas de la llamada a la API), no por la retención. Además, (a) solo lo detectan las unitarias.
 - Ejecución completa `'not e2e'`: 609 en verde, cobertura 99 % (`T-05_not_e2e.log`). Sin cubrir, ninguna línea de prioridad Alta: `_utc_now`, el manejador de log, `index` (e2e), `HOST` vacío, `value_of` con métrica inválida y un `raise` defensivo del repositorio.
 - No verificado: e2e (T-06).
+
+### [T-06] Pruebas de interfaz con Playwright y cierre — 2026-12-14
+- Objetivo: iteración 5 del plan (e2e en modo demo) y cierre: suite completa, estado final del plan y README desde un clon limpio. La aplicación no se tocó; las plantillas ya tenían selectores estables (ids y `aria-label`), no hizo falta `data-testid`.
+- Archivos: `tests/e2e/conftest.py` (servidor demo en un hilo con BD temporal y reloj fijo a las 15:00 UTC; página que aborta peticiones fuera de 127.0.0.1, recoge la consola y guarda una captura) y `tests/e2e/test_interfaz.py` (13 pruebas: RF02-08, RF03-04 ×2, RF04-03, RF05-09, RF07-06, RF09-08, RF10-09, RF13-06, RNF09-01, RNF11-02, RNF13-01 y el flujo completo sin errores de consola). 13 capturas en `docs/evidencias/e2e/`.
+- Resultado: 13 en verde en headless; suite completa 622 en verde, cobertura 99 % (`T-06_suite_completa.log`); `controller.py` al 100 % con el e2e. Ningún defecto nuevo.
+- Plan: nuevo §10 con pruebas por tipo, cobertura, defectos corregidos (T-03b, T-05), oráculo, 10 limitaciones (incluidas las 2 del usuario: umbral solo en unitarias y RF-12 acoplado a la caché) y la matriz con los nombres reales; los 89 casos tienen prueba.
+- Decisiones: el aviso de RF10-09 usa `/api/dashboard` interceptado y lo dice en el nombre; la consola y las peticiones externas se comprueban al terminar cada prueba (error de teardown si fallan); se verificó con pruebas temporales que ambas guardas hacen fallar.
+- Clon limpio desde GitHub: setup, `unit` (324), `not e2e` (609), `e2e` (13), suite completa (622) e informe HTML funcionan siguiendo el README; sin rutas locales en los logs.
+- No verificado: `--headed`; otros navegadores y sistemas. Nota: cada ejecución del e2e regenera las capturas (llevan la hora), y quedan como cambios sin confirmar en git.
