@@ -183,3 +183,11 @@ Registro de cada petición durante el desarrollo asistido por IA. Una entrada po
 - Decisiones tomadas y por qué: `DemoWeatherClient.get_weather` devuelve lectura actual y 24 h sintéticas al añadir una ciudad; `demo.db` es solo otra ruta de BD, sin favoritas ni reglas sembradas (quedan fuera `default_favorites` y la precarga de 48 h). La iteración 6 empieza solo tras verificar el usuario la 5; si no cabe, el demo se descarta y se documenta como limitación. Se eliminó `demo_fail` de `config.py` porque quedaba sin uso. No se añadieron requisitos nuevos.
 - Problemas o errores encontrados: un `grep` falló por la sintaxis de zsh y se repitió; sin más incidencias.
 - Estado / pendiente: comprobado que `Config` y `create_app` importan bien; no se han ejecutado el servidor ni curl. Sin commit (no lo pediste). Pendiente: iteración 4.
+
+### [P-07] Iteración 4 — WeatherService (caché y resiliencia) y alertas — 2026-12-14
+- Objetivo: publicar P-06 con gitflow e implementar la iteración 4 (caché, resiliencia, purga, `AlertRule`, `/api/dashboard`, `/api/cities/<id>/history` y `/api/alerts`).
+- Archivos: `models.py`, `repository.py`, `service.py`, `controller.py`, `__init__.py` (logging INFO) y `docs/01-definicion.md` (métodos de lecturas obligatorios aquí, carga de 24 h movida a esta iteración, API y diagrama).
+- Decisiones: la caché mide `fetched_at` (la observación de Open-Meteo se redondea a 15 min) y `save_readings` pasa a actualizar en vez de ignorar; purga tras guardar y en cada `/api/dashboard`; regla con `city_id` inexistente → 400 (la definición decía 404); ciudad sin datos → 200 con `reading: null` y `error`; TTL y retención ya estaban en `config.py` desde la iteración 1.
+- Git: `main` y `develop` publicados en P-05; P-06 en `feature/p-06-alcance-demo` fusionada en `develop` con `--no-ff`; P-07 en `feature/p-07-iteracion-4`, sin fusionar. No hay `gh`, así que no se abrieron PRs.
+- Problemas: `git merge -F -` falló y la rama de P-07 nació sin P-06; se rehízo antes de escribir código. Mi entrada P-06 no traía ID en tu mensaje y se numeró por orden.
+- Verificación (API real, curl y sqlite3): los 7 criterios, 400/404 de reglas e histórico, ciudad sin datos, caducidad real de la caché y cascada de reglas; sin trazas. No verificado: gunicorn, concurrencia y la caché con el TTL real de 10 min.

@@ -7,6 +7,7 @@ ni SQL.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import asdict
 from typing import Any
@@ -14,11 +15,14 @@ from typing import Any
 from flask import Blueprint, current_app, jsonify, render_template, request
 
 from .config import Config
-from .models import City
+from .models import AlertRule, City, Reading
 from .service import WeatherService
 
 SEARCH_MIN_CHARS = 2
 SEARCH_MAX_CHARS = 100
+HISTORY_MIN_HOURS = 1
+HISTORY_MAX_HOURS = 168  # 7 días, la retención por defecto
+HISTORY_DEFAULT_HOURS = 24
 TEXT_MAX_CHARS = 120
 COORD_DECIMALS = 4  # ~11 m: dos puntos tan cercanos se consideran la misma ciudad
 _TIMEZONE_RE = re.compile(r"^[A-Za-z0-9_+\-/]{1,64}$")
@@ -45,6 +49,11 @@ class DashboardController:
         bp.add_url_rule(
             "/api/cities/<int:city_id>", view_func=self.delete_favorite, methods=["DELETE"]
         )
+        bp.add_url_rule("/api/cities/<int:city_id>/history", view_func=self.history, methods=["GET"])
+        bp.add_url_rule("/api/dashboard", view_func=self.dashboard, methods=["GET"])
+        bp.add_url_rule("/api/alerts", view_func=self.list_alerts, methods=["GET"])
+        bp.add_url_rule("/api/alerts", view_func=self.add_alert, methods=["POST"])
+        bp.add_url_rule("/api/alerts/<int:rule_id>", view_func=self.delete_alert, methods=["DELETE"])
 
     # --- Página y estado -----------------------------------------------------
 
@@ -115,11 +124,107 @@ class DashboardController:
             return self._error(f"No existe ninguna ciudad favorita con id {city_id}.", 404)
         return "", 204
 
+    # --- Panel e histórico ---------------------------------------------------
+
+    def dashboard(self):
+        items = []
+        for item in self._service.get_dashboard():
+            reading = item["reading"]
+            entry = {
+                "city": asdict(item["city"]),
+                "reading": self._reading_json(reading) if reading else None,
+                "source": item["source"],
+                "offline": item["offline"],
+                "triggered_alerts": [
+                    {"id": rule.id, "text": rule.describe()} for rule in item["triggered_rules"]
+                ],
+            }
+            if reading is None:
+                entry["error"] = "Sin datos disponibles para esta ciudad."
+            items.append(entry)
+        return jsonify(items)
+
+    def history(self, city_id: int):
+        raw = request.args.get("hours", str(HISTORY_DEFAULT_HOURS))
+        try:
+            hours = int(raw)
+        except ValueError:
+            hours = 0
+        if not HISTORY_MIN_HOURS <= hours <= HISTORY_MAX_HOURS:
+            return self._error(
+                f"El parámetro «hours» debe ser un entero entre {HISTORY_MIN_HOURS} y {HISTORY_MAX_HOURS}.",
+                400,
+            )
+        readings = self._service.get_history(city_id, hours)
+        if readings is None:
+            return self._error(f"No existe ninguna ciudad favorita con id {city_id}.", 404)
+        return jsonify([self._reading_json(r) for r in readings])
+
+    # --- Reglas de alerta ----------------------------------------------------
+
+    def list_alerts(self):
+        return jsonify([self._rule_json(r) for r in self._service.list_alert_rules()])
+
+    def add_alert(self):
+        payload = request.get_json(force=True, silent=True)
+        if not isinstance(payload, dict):
+            return self._error(
+                "El cuerpo debe ser un objeto JSON con la regla (metric, operator, threshold y, "
+                "opcionalmente, city_id).",
+                400,
+            )
+        try:
+            rule = self._service.add_alert_rule(self._parse_rule(payload))
+        except ValueError as exc:
+            return self._error(str(exc), 400)
+        return jsonify(self._rule_json(rule)), 201
+
+    def delete_alert(self, rule_id: int):
+        if not self._service.remove_alert_rule(rule_id):
+            return self._error(f"No existe ninguna regla de alerta con id {rule_id}.", 404)
+        return "", 204
+
     # --- Auxiliares ----------------------------------------------------------
 
     @staticmethod
     def _error(message: str, status: int):
         return jsonify(error=message), status
+
+    @staticmethod
+    def _reading_json(reading: Reading) -> dict[str, Any]:
+        """Lectura en JSON; el instante va en tiempo Unix (UTC), la hora local la calcula el navegador."""
+        return {
+            "observed_at": int(reading.observed_at.timestamp()),
+            "temperature": reading.temperature,
+            "apparent_temperature": reading.apparent_temperature,
+            "humidity": reading.humidity,
+            "wind_speed": reading.wind_speed,
+            "weather_code": reading.weather_code,
+            "weather_text": reading.weather_text(),
+        }
+
+    @staticmethod
+    def _rule_json(rule: AlertRule) -> dict[str, Any]:
+        return {**asdict(rule), "text": rule.describe()}
+
+    @staticmethod
+    def _parse_rule(payload: dict[str, Any]) -> AlertRule:
+        """Valida el cuerpo de una regla y lo convierte en ``AlertRule`` (o ``ValueError``)."""
+        for key in ("metric", "operator"):
+            if not isinstance(payload.get(key), str):
+                raise ValueError(f"Falta el campo «{key}» o no es texto.")
+        threshold = payload.get("threshold")
+        if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not math.isfinite(threshold):
+            raise ValueError("El campo «threshold» es obligatorio y debe ser un número.")
+        city_id = payload.get("city_id")
+        if city_id is not None and (isinstance(city_id, bool) or not isinstance(city_id, int)):
+            raise ValueError("El campo «city_id» debe ser un entero (o null para una regla global).")
+        return AlertRule(
+            metric=payload["metric"],
+            operator=payload["operator"],
+            threshold=float(threshold),
+            city_id=city_id,
+        )
 
     @classmethod
     def _parse_city(cls, payload: dict[str, Any]) -> City:

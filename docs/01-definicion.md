@@ -50,7 +50,7 @@ La app está pensada para **no romperse**:
 | RF-09 | Marcar visualmente las alertas activas en el panel. | Alta | Si la lectura mostrada de una ciudad cumple una regla aplicable (global o de esa ciudad), la tarjeta aparece resaltada y lista el texto de cada regla cumplida, p. ej. "Temperatura > 30 °C". |
 | RF-10 | Resiliencia: si la API no responde, se muestran los últimos datos guardados. | Alta | Con la API inaccesible (sin red o con una URL base inválida), `/api/dashboard` responde 200 y cada ciudad con datos guardados se muestra con el aviso "Sin conexión, datos de HH:MM" (hora local de la ciudad). Las ciudades sin ningún dato muestran "Sin datos disponibles". No se produce ningún error 500. |
 | RF-11 | Resiliencia en la búsqueda. | Media | Si la API de geocoding no responde, la búsqueda devuelve 503 y la interfaz muestra "No se puede buscar ahora: sin conexión con el servicio". El resto de la app sigue funcionando. |
-| RF-12 | Retención del histórico. | Media | Cada vez que se guardan lecturas nuevas se borran las que tienen más de `METEOMONITOR_RETENTION_DAYS` días (7 por defecto). |
+| RF-12 | Retención del histórico. | Media | Tras guardar lecturas y en cada consulta de `/api/dashboard` se borran las que tienen más de `METEOMONITOR_RETENTION_DAYS` días (7 por defecto). |
 | RF-13 | Modo demo activable por variable de entorno. | Media | Con `METEOMONITOR_DEMO=1`: (a) no se hace ninguna petición de red, lo que se comprueba en la pestaña Red de DevTools y desconectando el wifi; (b) el buscador encuentra las ciudades del JSON local; (c) se usa `demo.db`, que es solo otra ruta de BD (empieza vacía, sin favoritas ni reglas precargadas), y al añadir una ciudad se guardan su lectura actual y 24 h de histórico sintético, con el mismo flujo que en modo normal; (d) la cabecera muestra "MODO DEMO". |
 
 ---
@@ -185,7 +185,7 @@ app/
 | GET | `/api/dashboard` | Estado actual de todas las favoritas con alertas | 200 |
 | GET | `/api/cities/<id>/history?hours=24` | Lecturas para la gráfica (1–168 h) | 200, 400, 404 |
 | GET | `/api/alerts` | Listar reglas | 200 |
-| POST | `/api/alerts` | Crear regla | 201, 400, 404 |
+| POST | `/api/alerts` | Crear regla (un `city_id` inexistente es un dato inválido) | 201, 400 |
 | DELETE | `/api/alerts/<id>` | Eliminar regla | 204, 404 |
 
 Ejemplo del elemento de `/api/dashboard` para una ciudad:
@@ -204,8 +204,10 @@ Ejemplo del elemento de `/api/dashboard` para una ciudad:
 Valores de `source`:
 - `api`: lectura recién obtenida;
 - `cache`: lectura guardada con menos de TTL de antigüedad;
-- `stored`: lectura guardada que se usa porque la API ha fallado (en ese caso `offline: true`);
-- `none`: no hay datos.
+- `stored`: lectura guardada que se usa porque la API ha fallado (en ese caso `offline: true`; la hora de la lectura es `reading.observed_at`);
+- `none`: la API ha fallado y no hay nada guardado (`offline: true`, `reading: null` y un campo `error` en español).
+
+`observed_at` va en tiempo Unix (UTC). La caché se mide con el momento en que se obtuvo la lectura (`fetched_at` en BD), no con su `observed_at`, porque Open-Meteo redondea la observación a intervalos de 15 minutos.
 
 ### 5.4 Variables de entorno
 
@@ -261,6 +263,7 @@ classDiagram
         +wind_speed: float
         +weather_code: int
         +source: str
+        +fetched_at: datetime | None
         +value_of(metric: str) float
         +weather_text() str
     }
@@ -317,7 +320,7 @@ classDiagram
         +get_latest_reading(city_id: int) Reading | None
         +get_readings_since(city_id: int, since: datetime) list~Reading~
         +purge_readings_before(cutoff: datetime) int
-        +add_rule(rule: AlertRule) AlertRule
+        +add_rule(rule: AlertRule, created_at: datetime) AlertRule
         +list_rules() list~AlertRule~
         +delete_rule(rule_id: int) bool
         -_connect() sqlite3.Connection
@@ -334,13 +337,14 @@ classDiagram
         +remove_favorite(city_id: int) bool
         +list_favorites() list~City~
         +get_dashboard() list~dict~
-        +get_history(city_id: int, hours: int) list~Reading~
+        +get_history(city_id: int, hours: int) list~Reading~ | None
         +add_alert_rule(rule: AlertRule) AlertRule
         +list_alert_rules() list~AlertRule~
         +remove_alert_rule(rule_id: int) bool
-        -_current_status(city: City) dict
-        -_triggered_rules(city: City, reading: Reading) list~AlertRule~
-        -_store(readings: list~Reading~) None
+        -_current_reading(city: City) tuple~Reading | None, str~
+        -_fetch(city: City) tuple~Reading, list~Reading~~
+        -_store(city_id: int, readings: list~Reading~) None
+        -_purge_old() None
     }
 
     class DashboardController {
@@ -378,10 +382,11 @@ classDiagram
 
 **Notas:**
 - **`Config`** es un objeto de configuración simple (dataclass) construido en `config.py`. No es una clase de dominio.
-- **Comportamiento de `WeatherService._current_status(city)`:**
-  1. Si la última lectura guardada tiene menos de `cache_ttl`, la devuelve (`source: cache`).
-  2. Si no, llama a `provider.get_weather`, guarda la lectura actual (y las horas que falten) y aplica la retención (`source: api`).
+- **Comportamiento de `WeatherService._current_reading(city)`:**
+  1. Si la última lectura guardada se obtuvo hace menos de `cache_ttl`, la devuelve (`source: cache`).
+  2. Si no, llama a `provider.get_weather` (con una línea INFO en el log), guarda la lectura actual y las horas recibidas, purga lo anterior a la retención y devuelve la lectura nueva (`source: api`).
   3. Si el proveedor lanza `ConnectionError`, devuelve la última lectura guardada (`source: stored`, `offline: true`), o `source: none` si no hay ninguna.
+- **`get_dashboard`** nunca lanza por un fallo de la API y devuelve diccionarios con objetos de dominio; el controlador los convierte a JSON.
 - **`add_favorite`**: usa `get_weather` para cargar las últimas 24 h; si falla, la ciudad se guarda igualmente (CU-01, flujo 4b).
 - **`get_weather`** devuelve la lectura actual y el histórico de las últimas 24 h (ordenado, sin previsión futura) en una sola llamada de *forecast*.
 - **Modo demo:** sin precarga ni favoritas sembradas. `demo.db` es solo otra ruta de BD; `DemoWeatherClient.get_weather` devuelve la lectura actual y 24 h de histórico sintético, con la misma forma que el cliente real, y el resto de la app no distingue el modo.
@@ -434,7 +439,7 @@ erDiagram
 | Tabla | Restricción / índice | Motivo |
 |-------|----------------------|--------|
 | `cities` | `UNIQUE (latitude, longitude)` | Evitar favoritas duplicadas (RF-02 → 409). |
-| `readings` | `UNIQUE (city_id, observed_at)` + inserción con `INSERT OR IGNORE` | Si la carga horaria y la lectura actual coinciden en el mismo instante, no se duplican. |
+| `readings` | `UNIQUE (city_id, observed_at)` + inserción con `ON CONFLICT DO UPDATE` | No se duplican lecturas del mismo instante, y si la API repite una observación se actualiza su `fetched_at`, que es lo que usa la caché. |
 | `readings` | (sin índice adicional) | El índice que crea `UNIQUE (city_id, observed_at)` ya cubre las consultas de última lectura e histórico; un `INDEX (city_id, observed_at)` aparte sería redundante. |
 | `alert_rules` | `CHECK (metric IN ('temperature','apparent_temperature','humidity','wind_speed'))`, `CHECK (operator IN ('>','>=','<','<='))` | Validación también en la capa de datos. |
 | (conexión) | `PRAGMA foreign_keys = ON` en cada conexión | SQLite no aplica `ON DELETE CASCADE` si no se activa. |
@@ -465,8 +470,8 @@ Seis iteraciones, en el orden acordado. Cada una se cierra cuando la compruebas 
   - Con `METEOMONITOR_GEOCODING_URL=http://127.0.0.1:9/x` → 503 con `{"error": ...}` en español, sin traza, y el servidor sigue respondiendo.
 
 ### Iteración 3 — Repositorio SQLite y favoritas
-- **Contenido:** `repository.py` (esquema de las tres tablas, creación de la BD al arrancar, CRUD de ciudades y `save_readings`; las consultas de lecturas y las reglas de alerta se añaden en la iteración 4) y `service.py` (`WeatherService`: `search_cities`, `add_favorite` con carga de 24 h, `remove_favorite` y `list_favorites`). El controlador pasa a recibir el servicio. Rutas `GET/POST/DELETE /api/cities` (las ciudades guardadas son las favoritas).
-- **RF:** RF-02, RF-03, RF-06; RNF-04.
+- **Contenido:** `repository.py` (esquema de las tres tablas, creación de la BD al arrancar, CRUD de ciudades y `save_readings`; las consultas de lecturas y las reglas de alerta se añaden en la iteración 4) y `service.py` (`WeatherService`: `search_cities`, `add_favorite` —solo guarda la ciudad—, `remove_favorite` y `list_favorites`). El controlador pasa a recibir el servicio. Rutas `GET/POST/DELETE /api/cities` (las ciudades guardadas son las favoritas). La carga de lecturas se hace en la iteración 4.
+- **RF:** RF-02, RF-03; RNF-04.
 - **Comprobación:**
   - Con la BD borrada, al arrancar se crea `instance/meteomonitor.db` con las tres tablas (`sqlite3 instance/meteomonitor.db ".tables"`).
   - `POST /api/cities` con una ciudad de la búsqueda → 201 con su `id`; `GET /api/cities` la lista.
@@ -476,13 +481,20 @@ Seis iteraciones, en el orden acordado. Cada una se cierra cuando la compruebas 
   - `DELETE /api/cities/<id>` → 204; si no existe → 404 con `{"error": ...}`; sus lecturas desaparecen (`select city_id, count(*) from readings group by city_id`).
 
 ### Iteración 4 — Servicio: caché, resiliencia, alertas y retención
-- **Contenido:** `get_dashboard` con TTL, resiliencia (`ConnectionError` → datos guardados), evaluación de reglas, retención y `get_history`. Rutas `/api/dashboard`, `/api/cities/<id>/history` y CRUD de `/api/alerts`.
-- **RF:** RF-04 (datos), RF-05 (lado servidor), RF-08, RF-09 (datos), RF-10, RF-12.
+- **Contenido:**
+  - `AlertRule` en `models.py` y, en `ReadingRepository`, `get_latest_reading`, `get_readings_since`, `purge_readings_before` y el CRUD de reglas (obligatorios en esta iteración).
+  - `WeatherService` con proveedor, repositorio, reloj, TTL de caché y retención inyectados: `add_favorite` carga y guarda las últimas 24 h (si la API falla, la ciudad se guarda igualmente y se registra un aviso), `get_dashboard` con caché y resiliencia, `get_history`, purga tras guardar y log INFO en cada llamada real a la API.
+  - Rutas `/api/dashboard`, `/api/cities/<id>/history` y CRUD de `/api/alerts`.
+  - `METEOMONITOR_CACHE_TTL_SECONDS` (ya definida en §5.4 y en `config.py`) se conecta al servicio.
+- **RF:** RF-04 (datos), RF-05 (lado servidor), RF-06, RF-08, RF-09 (datos), RF-10, RF-12.
 - **Comprobación:**
-  - `curl /api/dashboard` dos veces seguidas: la primera da `source: api` y la segunda `source: cache`.
-  - Crear una regla `temperature > -50` → aparece en `triggered_alerts`.
-  - Reiniciar con `METEOMONITOR_FORECAST_URL=http://localhost:9` y `METEOMONITOR_CACHE_TTL_SECONDS=0` → 200 con `offline: true` y `source: stored`.
-  - `curl ".../history?hours=24"` → lista ordenada de lecturas.
+  - `POST /api/cities` con una ciudad nueva → unas 24 lecturas en `readings` (`sqlite3`).
+  - Dos llamadas seguidas a `/api/dashboard` → como mucho una línea de llamada a la API en el log.
+  - Con `METEOMONITOR_CACHE_TTL_SECONDS=1` y `METEOMONITOR_FORECAST_URL=http://127.0.0.1:9/x` → `/api/dashboard` responde 200 con `offline: true`, `source: stored` y la hora de la última lectura.
+  - Regla `temperature > -50` (cumplida) aparece en `triggered_alerts`; `temperature > 80` no; probado con una regla global y otra de una ciudad.
+  - Reglas inválidas → 400 en español; `DELETE` de una regla inexistente → 404.
+  - Una lectura de hace 10 días insertada con `sqlite3` desaparece tras consultar `/api/dashboard`.
+  - `/api/cities/<id>/history?hours=24` → lecturas ordenadas por hora, en tiempo Unix.
 
 ### Iteración 5 — Interfaz web con gráfica
 - **Contenido:** `index.html`, `app.css`, `app.js` y Chart.js en `static/vendor/`. Incluye buscador, tarjetas, marcado de alertas, aviso "Sin conexión, datos de HH:MM", formulario y lista de reglas, gráfica con selector de 24 h/48 h/7 d, *polling* según `/api/status` y pie con la atribución a Open-Meteo.
@@ -512,7 +524,7 @@ Seis iteraciones, en el orden acordado. Cada una se cierra cuando la compruebas 
 | RF-03 | | | ● | | ● | |
 | RF-04 | | | | ● | ● | |
 | RF-05 | | | | ● | ● | |
-| RF-06 | | | ● | ● | | |
+| RF-06 | | | | ● | | |
 | RF-07 | | | | ● | ● | |
 | RF-08 | | | | ● | ● | |
 | RF-09 | | | | ● | ● | |
