@@ -42,3 +42,12 @@ Registro de cada petición durante la creación del entorno de pruebas asistida 
 - `scripts/run_tests.sh`: el log sustituye la ruta del repositorio por `.` y la carpeta personal por `~` antes de guardarse; se limpiaron los 3 logs existentes y `grep "/Users/" docs/evidencias/*` no devuelve nada.
 - Logs incluidos: `T-03_unit_con_fallos.log` (los 2 fallos, solo con la ruta limpiada), `pytest_unit.log` y `pytest_not_e2e.log` (tras la corrección).
 - Observación: el `except (AttributeError, TypeError)` de `search_cities` ya no se puede alcanzar (`_parse_city` captura esos errores); no se quitó por no ampliar la corrección aprobada.
+
+### [T-04] Pruebas de integración — 2026-12-14
+- Objetivo: iteración 3 del plan (repositorio, servicio y API) y, aprobado por el usuario, quitar el `except (AttributeError, TypeError)` de `search_cities`, que tras T-03b era inalcanzable (`_parse_city` ya captura esos errores). Commit aparte `387b520`; `-m unit` sigue en 324 en verde.
+- Archivos (285 pruebas): `test_repository.py` (21), `test_service.py` (28), `test_api_ciudades.py` (49), `test_api_panel.py` (25), `test_api_alertas.py` (62), `test_api_entradas_invalidas.py` (93), `test_arranque.py` (5), `test_humo.py` (2), más `tests/asserts.py` y `tests/integration/conftest.py`.
+- Resultado: 277 en verde y 8 en rojo, todas RNF11-03 con el mismo defecto: un id que no cabe en un INTEGER de SQLite (≥ 2⁶³) en `DELETE /api/cities/<id>`, `GET /api/cities/<id>/history`, `DELETE /api/alerts/<id>` o `city_id` de `POST /api/alerts` lanza `OverflowError` y da un 500 en lugar de 404 o 400. No se tocó la app.
+- Decisiones: `client_produccion` (sin propagar excepciones) para que un fallo salga como 500 y no como excepción de Python; los textos de error se comprueban solo como «en español» (palabras frecuentes), no literales, salvo los que fija el requisito; RF-01 a RF-12 se prueban con `fake_provider`, y el cliente real con `FakeSession` en RF10-06 y RF11-03.
+- Cobertura con `-m "not e2e"` (609 pruebas): total 99 %; sin cubrir: `__init__` 21, 32-34, `controller` 61 (`index`, lo cubrirá el e2e), `config` 97, `models` 99, `repository` 108.
+- Logs: `pytest_integration.log`, `pytest_not_e2e.log` y `pytest_unit.log` en `docs/evidencias/`, sin rutas locales. `instance/` sin cambios.
+- No verificado: que las pruebas detecten errores inyectados (T-05); RNF-08 y la interfaz (e2e, T-06).
