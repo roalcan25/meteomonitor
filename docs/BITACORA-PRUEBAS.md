@@ -18,3 +18,11 @@ Registro de cada petición durante la creación del entorno de pruebas asistida 
 - Contenido del plan: prioridades (6 Alta, 6 Media, 4 Baja), alcance, fixtures, 8 ambigüedades (A-1…A-8), matriz por RF/RNF con los casos límite pedidos, criterio de salida (cobertura ≥ 85 %) y 6 iteraciones (T-02…T-07).
 - Hallazgo: en el modo demo Sevilla baja de 30 °C de noche y el viento de Tarifa varía entre unos 49 y 67 km/h; el e2e de alertas usará un reloj fijo (A-7).
 - Git: rama `feature/t-01-plan-pruebas` desde `develop`, commit `[T-01]` y PR a `develop`.
+
+### [T-02] Ajustes al plan y entorno de pruebas — 2026-12-14
+- Objetivo: aplicar los 4 cambios del usuario al plan y crear el entorno (iteración 1), sin pruebas de funcionalidad.
+- Plan: RNF-11 sube a Alta, RF-04 a Media, se elimina RNF08-01 (fuera de alcance) y se añaden RF05-08 y RF05-09 (CU-03 2a). Aviso: el PR #6 no estaba fusionado al empezar; se esperó a que el usuario lo hiciera.
+- Archivos: `requirements-dev.txt` (pytest 9.2.0, pytest-cov 7.1.0, pytest-playwright 0.10.0, playwright 1.66.0), `pytest.ini`, `scripts/setup_tests.sh`, `scripts/run_tests.sh`, `tests/{conftest,fakes,network_guard}.py`, 3 archivos de prueba, sección «Pruebas» del README y `.gitignore`.
+- Decisiones: el bloqueo cubre `connect`, `connect_ex` y `getaddrinfo`, y anota cada intento para fallar aunque se capture la excepción; los marcadores se asignan por carpeta; se añadió `network_guard.py` y `test_fakes.py`, que no estaban en el plan.
+- Verificado: `setup_tests.sh` desde una copia limpia (venv nuevo); `pytest -m "not e2e"` → 11 en verde, cobertura 50 %; Chromium se lanza; con pruebas temporales (ya borradas) una red escondida tras un `except` y un archivo nuevo en `instance/` hacen fallar; hashes de `instance/` iguales antes y después.
+- No verificado: ninguna prueba e2e (aún no hay); `--headed`; Linux; `setup_tests.sh` sin internet.
