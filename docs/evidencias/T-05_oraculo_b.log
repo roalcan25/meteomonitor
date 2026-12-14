@@ -1,0 +1,473 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pytest.ini
+testpaths: tests
+plugins: cov-7.1.0, playwright-0.10.0
+collected 609 items
+
+tests/integration/test_api_alertas.py .................................. [  5%]
+............................                                             [ 10%]
+tests/integration/test_api_ciudades.py ................................. [ 15%]
+................                                                         [ 18%]
+tests/integration/test_api_entradas_invalidas.py ....................... [ 22%]
+......................................................................   [ 33%]
+tests/integration/test_api_panel.py ...FF....................            [ 37%]
+tests/integration/test_arranque.py .....                                 [ 38%]
+tests/integration/test_humo.py ..                                        [ 38%]
+tests/integration/test_repository.py .....................               [ 42%]
+tests/integration/test_service.py F..FF.FF...........F.FF.FFFF           [ 46%]
+tests/unit/test_bloqueo_red.py ....                                      [ 47%]
+tests/unit/test_config.py .............................................. [ 55%]
+...                                                                      [ 55%]
+tests/unit/test_demo.py ................................................ [ 63%]
+...............                                                          [ 65%]
+tests/unit/test_fakes.py .....                                           [ 66%]
+tests/unit/test_models.py .............................................. [ 74%]
+........................................................................ [ 86%]
+....................                                                     [ 89%]
+tests/unit/test_open_meteo.py .......................................... [ 96%]
+.......................                                                  [100%]
+
+=================================== FAILURES ===================================
+_ test_rf05_04_dos_peticiones_seguidas_al_panel_hacen_una_sola_llamada_externa _
+
+client = <FlaskClient <Flask 'meteomonitor'>>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x10d338e50>
+repository = <meteomonitor.repository.ReadingRepository object at 0x10d3d6a80>
+fake_clock = <tests.fakes.FakeClock object at 0x10d270d70>
+
+    def test_rf05_04_dos_peticiones_seguidas_al_panel_hacen_una_sola_llamada_externa(
+        client, fake_provider, repository, fake_clock
+    ):
+        """RF05-04 / RNF-07: la primera respuesta es ``api`` y la segunda ``cache``."""
+        guardar_ciudad(repository, fake_clock)
+    
+        primera = client.get("/api/dashboard").get_json()
+        segunda = client.get("/api/dashboard").get_json()
+    
+>       assert [primera[0]["source"], segunda[0]["source"]] == ["api", "cache"]
+E       AssertionError: assert ['api', 'api'] == ['api', 'cache']
+E         
+E         At index 1 diff: 'api' != 'cache'
+E         Use -v to get more diff
+
+tests/integration/test_api_panel.py:62: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+___ test_rf04_01_el_panel_trae_los_5_datos_y_el_estado_del_cielo_en_espanol ____
+
+client = <FlaskClient <Flask 'meteomonitor'>>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x10d3e5b50>
+fake_clock = <tests.fakes.FakeClock object at 0x10d498280>
+
+    def test_rf04_01_el_panel_trae_los_5_datos_y_el_estado_del_cielo_en_espanol(client, fake_provider, fake_clock):
+        """RF04-01: temperatura, sensación, humedad, viento, código y texto WMO (61 → «Lluvia ligera»)."""
+        ahora = fake_clock.now()
+        fake_provider.set_weather(
+            make_city(),
+            make_reading(ahora, temperature=23.4, apparent_temperature=24.1, humidity=61, wind_speed=17.5, weather_code=61),
+            make_history(ahora),
+        )
+        client.post("/api/cities", json={"name": "Valencia", "country": "España", "latitude": 39.4699,
+                                         "longitude": -0.3763, "timezone": "Europe/Madrid"})
+    
+        [elemento] = client.get("/api/dashboard").get_json()
+    
+        lectura = elemento["reading"]
+        assert CAMPOS_LECTURA <= set(lectura)
+        assert (lectura["temperature"], lectura["apparent_temperature"]) == (23.4, 24.1)
+        assert (lectura["humidity"], lectura["wind_speed"]) == (61, 17.5)
+        assert lectura["weather_text"] == "Lluvia ligera"
+        assert lectura["observed_at"] == int(ahora.timestamp())
+        assert elemento["city"]["name"] == "Valencia"
+>       assert (elemento["source"], elemento["offline"], elemento["triggered_alerts"]) == ("cache", False, [])
+E       AssertionError: assert ('api', False, []) == ('cache', False, [])
+E         
+E         At index 0 diff: 'api' != 'cache'
+E         Use -v to get more diff
+
+tests/integration/test_api_panel.py:88: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, España (id=1)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, España (id=1)
+_ test_rf05_01_un_segundo_antes_del_ttl_se_sirve_la_cache_sin_llamar_a_la_api __
+
+service = <meteomonitor.service.WeatherService object at 0x10d344050>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x10d36da50>
+fake_clock = <tests.fakes.FakeClock object at 0x10d369e50>
+
+    def test_rf05_01_un_segundo_antes_del_ttl_se_sirve_la_cache_sin_llamar_a_la_api(service, fake_provider, fake_clock):
+        """RF05-01: lectura de hace TTL − 1 s → ``source: cache`` y ninguna llamada nueva."""
+        service.add_favorite(make_city())
+        llamadas = fake_provider.weather_call_count
+        fake_clock.advance(seconds=TTL - 1)
+    
+        [elemento] = panel(service)
+    
+>       assert elemento["source"] == "cache"
+E       AssertionError: assert 'api' == 'cache'
+E         
+E         - cache
+E         + api
+
+tests/integration/test_service.py:48: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+_ test_rf05_04_dos_consultas_seguidas_hacen_como_mucho_una_llamada_por_ciudad __
+
+service = <meteomonitor.service.WeatherService object at 0x10d44c6e0>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x10d36ef50>
+repository = <meteomonitor.repository.ReadingRepository object at 0x10d539630>
+fake_clock = <tests.fakes.FakeClock object at 0x10d5397c0>
+
+    def test_rf05_04_dos_consultas_seguidas_hacen_como_mucho_una_llamada_por_ciudad(
+        service, fake_provider, repository, fake_clock
+    ):
+        """RF05-04 / RNF-07: la segunda consulta del panel sale de la caché."""
+        guardar_ciudad(repository, fake_clock)
+        guardar_ciudad(repository, fake_clock, **SEVILLA)
+    
+        primera = panel(service)
+        segunda = panel(service)
+    
+        assert [e["source"] for e in primera] == ["api", "api"]
+>       assert [e["source"] for e in segunda] == ["cache", "cache"]
+E       AssertionError: assert ['api', 'api'] == ['cache', 'cache']
+E         
+E         At index 0 diff: 'api' != 'cache'
+E         Use -v to get more diff
+
+tests/integration/test_service.py:88: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Sevilla, Comunidad Valenciana, España (id=2)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Sevilla, Comunidad Valenciana, España (id=2)
+_ test_rf05_05_la_cache_se_mide_con_fetched_at_y_no_con_observed_at[observada-antigua-pero-obtenida-hace-poco] _
+
+service = <meteomonitor.service.WeatherService object at 0x10d44e970>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x10d36d950>
+repository = <meteomonitor.repository.ReadingRepository object at 0x10d539db0>
+fake_clock = <tests.fakes.FakeClock object at 0x10d53b9d0>
+observada_hace = 7200, obtenida_hace = 60, fuente = 'cache'
+
+    @pytest.mark.parametrize(
+        "observada_hace, obtenida_hace, fuente",
+        [(7200, 60, "cache"), (60, TTL + 100, "api")],
+        ids=["observada-antigua-pero-obtenida-hace-poco", "observada-reciente-pero-obtenida-hace-mucho"],
+    )
+    def test_rf05_05_la_cache_se_mide_con_fetched_at_y_no_con_observed_at(
+        service, fake_provider, repository, fake_clock, observada_hace, obtenida_hace, fuente
+    ):
+        """RF05-05 / §5.3: Open-Meteo redondea la observación, así que manda el momento en que se obtuvo."""
+        ciudad = guardar_ciudad(repository, fake_clock)
+        ahora = fake_clock.now()
+        guardar_lectura(
+            repository, ciudad, ahora - timedelta(seconds=observada_hace), ahora - timedelta(seconds=obtenida_hace)
+        )
+    
+        [elemento] = panel(service)
+    
+>       assert elemento["source"] == fuente
+E       AssertionError: assert 'api' == 'cache'
+E         
+E         - cache
+E         + api
+
+tests/integration/test_service.py:109: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+_ test_rf05_06_con_cache_ttl_seconds_60_el_limite_esta_en_60_segundos[0-cache] _
+
+make_service = <function make_service.<locals>.factory at 0x10d2e77f0>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x10d51f750>
+repository = <meteomonitor.repository.ReadingRepository object at 0x10d2edb80>
+fake_clock = <tests.fakes.FakeClock object at 0x10d49b2f0>, segundos = 0
+fuente = 'cache'
+
+    @pytest.mark.parametrize(
+        "segundos, fuente",
+        [(0, "cache"), (59, "cache"), (60, "api"), (61, "api")],
+    )
+    def test_rf05_06_con_cache_ttl_seconds_60_el_limite_esta_en_60_segundos(
+        make_service, fake_provider, repository, fake_clock, segundos, fuente
+    ):
+        """RF05-06: METEOMONITOR_CACHE_TTL_SECONDS=60 → 59 s caché, 60 s API."""
+        servicio = make_service(cache_ttl_seconds=60)
+        servicio.add_favorite(make_city())
+        fake_clock.advance(seconds=segundos)
+    
+        [elemento] = panel(servicio)
+    
+>       assert elemento["source"] == fuente
+E       AssertionError: assert 'api' == 'cache'
+E         
+E         - cache
+E         + api
+
+tests/integration/test_service.py:127: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+_ test_rf05_06_con_cache_ttl_seconds_60_el_limite_esta_en_60_segundos[59-cache] _
+
+make_service = <function make_service.<locals>.factory at 0x10d2e6140>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x10d51d6d0>
+repository = <meteomonitor.repository.ReadingRepository object at 0x10d2ef8e0>
+fake_clock = <tests.fakes.FakeClock object at 0x10d2ec0f0>, segundos = 59
+fuente = 'cache'
+
+    @pytest.mark.parametrize(
+        "segundos, fuente",
+        [(0, "cache"), (59, "cache"), (60, "api"), (61, "api")],
+    )
+    def test_rf05_06_con_cache_ttl_seconds_60_el_limite_esta_en_60_segundos(
+        make_service, fake_provider, repository, fake_clock, segundos, fuente
+    ):
+        """RF05-06: METEOMONITOR_CACHE_TTL_SECONDS=60 → 59 s caché, 60 s API."""
+        servicio = make_service(cache_ttl_seconds=60)
+        servicio.add_favorite(make_city())
+        fake_clock.advance(seconds=segundos)
+    
+        [elemento] = panel(servicio)
+    
+>       assert elemento["source"] == fuente
+E       AssertionError: assert 'api' == 'cache'
+E         
+E         - cache
+E         + api
+
+tests/integration/test_service.py:127: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+_ test_rf10_04_con_la_api_caida_pero_la_cache_vigente_no_hay_aviso_de_sin_conexion _
+
+service = <meteomonitor.service.WeatherService object at 0x10d346740>
+fake_provider = <tests.fakes.FakeWeatherProvider object at 0x10d51eed0>
+fake_clock = <tests.fakes.FakeClock object at 0x10d1d2170>
+
+    def test_rf10_04_con_la_api_caida_pero_la_cache_vigente_no_hay_aviso_de_sin_conexion(
+        service, fake_provider, fake_clock
+    ):
+        """RF10-04 / A-1: dentro del TTL no se llama a la API (RF-05, §5.3); se devuelve la caché sin aviso."""
+        service.add_favorite(make_city())
+        fake_provider.fail()
+        llamadas = fake_provider.weather_call_count
+        fake_clock.advance(seconds=TTL - 1)
+    
+        [elemento] = panel(service)
+    
+>       assert elemento["source"] == "cache"
+E       AssertionError: assert 'stored' == 'cache'
+E         
+E         - cache
+E         + stored
+
+tests/integration/test_service.py:275: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+WARNING  meteomonitor.service:service.py:142 API no disponible para Valencia, Comunidad Valenciana, España: API simulada caída
+_ test_rf12_01_una_lectura_de_exactamente_7_dias_se_conserva_al_consultar_el_panel _
+
+service = <meteomonitor.service.WeatherService object at 0x10d3477e0>
+repository = <meteomonitor.repository.ReadingRepository object at 0x10d41b660>
+fake_clock = <tests.fakes.FakeClock object at 0x10d3d7ca0>
+
+    def test_rf12_01_una_lectura_de_exactamente_7_dias_se_conserva_al_consultar_el_panel(
+        service, repository, fake_clock
+    ):
+        """RF12-01 / A-8: «más de 7 días» se borra; con exactamente 7 días no."""
+        ciudad = guardar_ciudad(repository, fake_clock)
+        sembrar_lectura_antigua(repository, ciudad, fake_clock, timedelta(days=7))
+    
+        panel(service)
+    
+>       assert total_lecturas(repository, ciudad, fake_clock) == 1
+E       AssertionError: assert 26 == 1
+E        +  where 26 = total_lecturas(<meteomonitor.repository.ReadingRepository object at 0x10d41b660>, City(name='Valencia', country='España', latitude=39.4699, longitude=-0.3763, timezone='Europe/Madrid', admin1='Comunidad Valenciana', id=1), <tests.fakes.FakeClock object at 0x10d3d7ca0>)
+
+tests/integration/test_service.py:314: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+_ test_rf12_02_una_lectura_de_7_dias_y_1_segundo_se_borra_al_consultar_el_panel _
+
+service = <meteomonitor.service.WeatherService object at 0x10d3464a0>
+repository = <meteomonitor.repository.ReadingRepository object at 0x10d53b840>
+fake_clock = <tests.fakes.FakeClock object at 0x10d53b520>
+
+    def test_rf12_02_una_lectura_de_7_dias_y_1_segundo_se_borra_al_consultar_el_panel(
+        service, repository, fake_clock
+    ):
+        """RF12-02: un segundo más de 7 días → desaparece tras consultar ``/api/dashboard``."""
+        ciudad = guardar_ciudad(repository, fake_clock)
+        sembrar_lectura_antigua(repository, ciudad, fake_clock, timedelta(days=7, seconds=1))
+    
+        panel(service)
+    
+>       assert total_lecturas(repository, ciudad, fake_clock) == 0
+E       AssertionError: assert 25 == 0
+E        +  where 25 = total_lecturas(<meteomonitor.repository.ReadingRepository object at 0x10d53b840>, City(name='Valencia', country='España', latitude=39.4699, longitude=-0.3763, timezone='Europe/Madrid', admin1='Comunidad Valenciana', id=1), <tests.fakes.FakeClock object at 0x10d53b520>)
+
+tests/integration/test_service.py:326: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:160 Purgadas 1 lecturas anteriores a la retención
+_ test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos[3-dias] _
+
+make_service = <function make_service.<locals>.factory at 0x10d356770>
+repository = <meteomonitor.repository.ReadingRepository object at 0x10d53bc50>
+fake_clock = <tests.fakes.FakeClock object at 0x10d53be80>
+antiguedad = datetime.timedelta(days=3), se_conserva = False
+
+    @pytest.mark.parametrize(
+        "antiguedad, se_conserva",
+        [
+            (timedelta(days=3), False),
+            (timedelta(days=2, seconds=1), False),
+            (timedelta(days=2), True),
+            (timedelta(days=1), True),
+        ],
+        ids=["3-dias", "2-dias-y-1-s", "2-dias-exactos", "1-dia"],
+    )
+    def test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos(
+        make_service, repository, fake_clock, antiguedad, se_conserva
+    ):
+        """RF12-04: METEOMONITOR_RETENTION_DAYS=2."""
+        servicio = make_service(retention_days=2)
+        ciudad = guardar_ciudad(repository, fake_clock)
+        sembrar_lectura_antigua(repository, ciudad, fake_clock, antiguedad)
+    
+        panel(servicio)
+    
+>       assert total_lecturas(repository, ciudad, fake_clock) == (1 if se_conserva else 0)
+E       AssertionError: assert 25 == 0
+E        +  where 25 = total_lecturas(<meteomonitor.repository.ReadingRepository object at 0x10d53bc50>, City(name='Valencia', country='España', latitude=39.4699, longitude=-0.3763, timezone='Europe/Madrid', admin1='Comunidad Valenciana', id=1), <tests.fakes.FakeClock object at 0x10d53be80>)
+
+tests/integration/test_service.py:362: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:160 Purgadas 1 lecturas anteriores a la retención
+_ test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos[2-dias-y-1-s] _
+
+make_service = <function make_service.<locals>.factory at 0x10d2d2fb0>
+repository = <meteomonitor.repository.ReadingRepository object at 0x10d538870>
+fake_clock = <tests.fakes.FakeClock object at 0x10d53b0c0>
+antiguedad = datetime.timedelta(days=2, seconds=1), se_conserva = False
+
+    @pytest.mark.parametrize(
+        "antiguedad, se_conserva",
+        [
+            (timedelta(days=3), False),
+            (timedelta(days=2, seconds=1), False),
+            (timedelta(days=2), True),
+            (timedelta(days=1), True),
+        ],
+        ids=["3-dias", "2-dias-y-1-s", "2-dias-exactos", "1-dia"],
+    )
+    def test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos(
+        make_service, repository, fake_clock, antiguedad, se_conserva
+    ):
+        """RF12-04: METEOMONITOR_RETENTION_DAYS=2."""
+        servicio = make_service(retention_days=2)
+        ciudad = guardar_ciudad(repository, fake_clock)
+        sembrar_lectura_antigua(repository, ciudad, fake_clock, antiguedad)
+    
+        panel(servicio)
+    
+>       assert total_lecturas(repository, ciudad, fake_clock) == (1 if se_conserva else 0)
+E       AssertionError: assert 25 == 0
+E        +  where 25 = total_lecturas(<meteomonitor.repository.ReadingRepository object at 0x10d538870>, City(name='Valencia', country='España', latitude=39.4699, longitude=-0.3763, timezone='Europe/Madrid', admin1='Comunidad Valenciana', id=1), <tests.fakes.FakeClock object at 0x10d53b0c0>)
+
+tests/integration/test_service.py:362: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+INFO     meteomonitor.service:service.py:160 Purgadas 1 lecturas anteriores a la retención
+_ test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos[2-dias-exactos] _
+
+make_service = <function make_service.<locals>.factory at 0x10d29e4b0>
+repository = <meteomonitor.repository.ReadingRepository object at 0x10d554050>
+fake_clock = <tests.fakes.FakeClock object at 0x10d53bfc0>
+antiguedad = datetime.timedelta(days=2), se_conserva = True
+
+    @pytest.mark.parametrize(
+        "antiguedad, se_conserva",
+        [
+            (timedelta(days=3), False),
+            (timedelta(days=2, seconds=1), False),
+            (timedelta(days=2), True),
+            (timedelta(days=1), True),
+        ],
+        ids=["3-dias", "2-dias-y-1-s", "2-dias-exactos", "1-dia"],
+    )
+    def test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos(
+        make_service, repository, fake_clock, antiguedad, se_conserva
+    ):
+        """RF12-04: METEOMONITOR_RETENTION_DAYS=2."""
+        servicio = make_service(retention_days=2)
+        ciudad = guardar_ciudad(repository, fake_clock)
+        sembrar_lectura_antigua(repository, ciudad, fake_clock, antiguedad)
+    
+        panel(servicio)
+    
+>       assert total_lecturas(repository, ciudad, fake_clock) == (1 if se_conserva else 0)
+E       AssertionError: assert 26 == 1
+E        +  where 26 = total_lecturas(<meteomonitor.repository.ReadingRepository object at 0x10d554050>, City(name='Valencia', country='España', latitude=39.4699, longitude=-0.3763, timezone='Europe/Madrid', admin1='Comunidad Valenciana', id=1), <tests.fakes.FakeClock object at 0x10d53bfc0>)
+
+tests/integration/test_service.py:362: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+_ test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos[1-dia] _
+
+make_service = <function make_service.<locals>.factory at 0x10d29fc10>
+repository = <meteomonitor.repository.ReadingRepository object at 0x10d554280>
+fake_clock = <tests.fakes.FakeClock object at 0x10d3d7480>
+antiguedad = datetime.timedelta(days=1), se_conserva = True
+
+    @pytest.mark.parametrize(
+        "antiguedad, se_conserva",
+        [
+            (timedelta(days=3), False),
+            (timedelta(days=2, seconds=1), False),
+            (timedelta(days=2), True),
+            (timedelta(days=1), True),
+        ],
+        ids=["3-dias", "2-dias-y-1-s", "2-dias-exactos", "1-dia"],
+    )
+    def test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos(
+        make_service, repository, fake_clock, antiguedad, se_conserva
+    ):
+        """RF12-04: METEOMONITOR_RETENTION_DAYS=2."""
+        servicio = make_service(retention_days=2)
+        ciudad = guardar_ciudad(repository, fake_clock)
+        sembrar_lectura_antigua(repository, ciudad, fake_clock, antiguedad)
+    
+        panel(servicio)
+    
+>       assert total_lecturas(repository, ciudad, fake_clock) == (1 if se_conserva else 0)
+E       AssertionError: assert 25 == 1
+E        +  where 25 = total_lecturas(<meteomonitor.repository.ReadingRepository object at 0x10d554280>, City(name='Valencia', country='España', latitude=39.4699, longitude=-0.3763, timezone='Europe/Madrid', admin1='Comunidad Valenciana', id=1), <tests.fakes.FakeClock object at 0x10d3d7480>)
+
+tests/integration/test_service.py:362: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     meteomonitor.service:service.py:149 Llamada a la API meteorológica para Valencia, Comunidad Valenciana, España (id=1)
+=========================== short test summary info ============================
+FAILED tests/integration/test_api_panel.py::test_rf05_04_dos_peticiones_seguidas_al_panel_hacen_una_sola_llamada_externa
+FAILED tests/integration/test_api_panel.py::test_rf04_01_el_panel_trae_los_5_datos_y_el_estado_del_cielo_en_espanol
+FAILED tests/integration/test_service.py::test_rf05_01_un_segundo_antes_del_ttl_se_sirve_la_cache_sin_llamar_a_la_api
+FAILED tests/integration/test_service.py::test_rf05_04_dos_consultas_seguidas_hacen_como_mucho_una_llamada_por_ciudad
+FAILED tests/integration/test_service.py::test_rf05_05_la_cache_se_mide_con_fetched_at_y_no_con_observed_at[observada-antigua-pero-obtenida-hace-poco]
+FAILED tests/integration/test_service.py::test_rf05_06_con_cache_ttl_seconds_60_el_limite_esta_en_60_segundos[0-cache]
+FAILED tests/integration/test_service.py::test_rf05_06_con_cache_ttl_seconds_60_el_limite_esta_en_60_segundos[59-cache]
+FAILED tests/integration/test_service.py::test_rf10_04_con_la_api_caida_pero_la_cache_vigente_no_hay_aviso_de_sin_conexion
+FAILED tests/integration/test_service.py::test_rf12_01_una_lectura_de_exactamente_7_dias_se_conserva_al_consultar_el_panel
+FAILED tests/integration/test_service.py::test_rf12_02_una_lectura_de_7_dias_y_1_segundo_se_borra_al_consultar_el_panel
+FAILED tests/integration/test_service.py::test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos[3-dias]
+FAILED tests/integration/test_service.py::test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos[2-dias-y-1-s]
+FAILED tests/integration/test_service.py::test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos[2-dias-exactos]
+FAILED tests/integration/test_service.py::test_rf12_04_con_retention_days_2_solo_se_conservan_las_de_2_dias_o_menos[1-dia]
+======================== 14 failed, 595 passed in 7.21s ========================

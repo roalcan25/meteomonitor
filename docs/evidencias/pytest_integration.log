@@ -1,0 +1,38 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pytest.ini
+testpaths: tests
+plugins: cov-7.1.0, playwright-0.10.0
+collected 609 items / 324 deselected / 285 selected
+
+tests/integration/test_api_alertas.py .................................. [ 11%]
+............................                                             [ 21%]
+tests/integration/test_api_ciudades.py ................................. [ 33%]
+................                                                         [ 38%]
+tests/integration/test_api_entradas_invalidas.py ....................... [ 47%]
+......................................................................   [ 71%]
+tests/integration/test_api_panel.py .........................            [ 80%]
+tests/integration/test_arranque.py .....                                 [ 82%]
+tests/integration/test_humo.py ..                                        [ 82%]
+tests/integration/test_repository.py .....................               [ 90%]
+tests/integration/test_service.py ............................           [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform darwin, python 3.15.2-final-0 _______________
+
+Name                                   Stmts   Miss  Cover   Missing
+--------------------------------------------------------------------
+meteomonitor/__init__.py                  39      4    90%   21, 32-34
+meteomonitor/config.py                    73      6    92%   97, 107, 125-126, 128, 135
+meteomonitor/controller.py               163      1    99%   62
+meteomonitor/models.py                    55      1    98%   99
+meteomonitor/providers/__init__.py         0      0   100%
+meteomonitor/providers/base.py             8      0   100%
+meteomonitor/providers/demo.py            61      4    93%   90, 92, 94, 96
+meteomonitor/providers/open_meteo.py      76     29    62%   45-46, 65, 68, 78, 84-85, 97-110, 114, 117, 134-165
+meteomonitor/repository.py                87      1    99%   108
+meteomonitor/service.py                   79      0   100%
+--------------------------------------------------------------------
+TOTAL                                    641     46    93%
+===================== 285 passed, 324 deselected in 6.40s ======================

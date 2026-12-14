@@ -62,7 +62,8 @@ meteomonitor/
   controller.py          # DashboardController (rutas Flask)
   data/demo_cities.json  # ciudades del modo demo
   templates/ static/     # HTML, CSS, JS y Chart.js (en local, sin CDN)
-docs/                    # 01-definicion.md (diseño) y BITACORA.md (desarrollo)
+tests/  scripts/         # pruebas (unit, integration, e2e) y scripts de instalación y ejecución
+docs/                    # 01-definicion.md (diseño), 02-plan-pruebas.md y las bitácoras
 ```
 
 ## Limitaciones conocidas
@@ -71,6 +72,29 @@ docs/                    # 01-definicion.md (diseño) y BITACORA.md (desarrollo)
 - Si la API no responde se muestran los últimos datos guardados con el aviso «Sin conexión»; el modo demo no se activa solo.
 - Pensada para un único usuario y un único proceso (SQLite). La gráfica muestra solo las últimas 24 h.
 - Open-Meteo da datos de modelo, no de una estación. No hay usuarios ni notificaciones. Despliegue en la nube: trabajo futuro.
+
+## Pruebas
+
+Las pruebas viven en `tests/` (`unit/`, `integration/` y `e2e/`; el marcador se asigna según la carpeta) y están
+descritas en [docs/02-plan-pruebas.md](docs/02-plan-pruebas.md). Requieren macOS o Linux con `bash`.
+
+```bash
+./scripts/setup_tests.sh                 # crea/reutiliza .venv, instala requirements-dev.txt y chromium de Playwright
+./scripts/run_tests.sh                   # toda la suite
+./scripts/run_tests.sh unit              # solo unitarias (también: integration, e2e)
+./scripts/run_tests.sh 'not e2e'         # unitarias + integración, sin navegador
+./scripts/run_tests.sh e2e --headed      # lo que sigue al marcador va a pytest (aquí, ver el navegador)
+```
+
+- Cada ejecución guarda su salida en `docs/evidencias/pytest_<marcador>.log` (con `LOG_FILE=ruta` se elige otro nombre),
+  con la ruta del repositorio sustituida por `.` para que el log se pueda publicar.
+  Sin el script: `.venv/bin/python -m pytest -m "not e2e"`.
+- Las pruebas de interfaz (`e2e`) arrancan el modo demo en un hilo, con BD temporal, y guardan una captura por prueba en
+  `docs/evidencias/e2e/`; el navegador solo puede acceder a `127.0.0.1` y la consola no puede registrar errores.
+- **Cobertura** del paquete `meteomonitor`: el resumen con las líneas sin cubrir sale en la terminal en cada ejecución.
+  Informe HTML: `.venv/bin/python -m pytest -m "not e2e" --cov-report=html` y abre `htmlcov/index.html`.
+- **Sin red ni base de datos real:** las pruebas solo pueden conectar con `127.0.0.1` (cualquier otro intento, incluida
+  la resolución de nombres, las hace fallar) y usan una BD temporal; si `instance/` cambia durante la sesión, también falla.
 
 ## Servidor WSGI (opcional)
 

@@ -1,0 +1,6 @@
+# Dependencias solo para las pruebas (la app en sí usa requirements.txt, que no se toca: RNF-12).
+# Instalación: ./scripts/setup_tests.sh
+pytest==9.2.0            # ejecutor de pruebas
+pytest-cov==7.1.0        # cobertura sobre el paquete meteomonitor
+pytest-playwright==0.10.0  # fixtures de Playwright para las pruebas de interfaz (e2e)
+playwright==1.66.0       # fijada aquí porque el navegador (chromium) debe coincidir con esta versión

@@ -1,0 +1,38 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pytest.ini
+testpaths: tests
+plugins: cov-7.1.0, playwright-0.10.0
+collected 622 items / 609 deselected / 13 selected
+
+tests/e2e/test_interfaz.py .............                                 [100%]
+
+=============================== warnings summary ===============================
+tests/e2e/test_interfaz.py::test_rf02_08_buscar_sevilla_y_anadirla_muestra_su_tarjeta[chromium]
+  ./.venv/lib/python3.15/site-packages/_pytest/fixtures.py:1392: PytestRemovedIn10Warning: Session-scoped fixtures defined as instance methods are deprecated.
+  Instance attributes set in the 'base_url' fixture will NOT be visible to test methods,
+  as each test gets a new instance while the fixture runs only once per class.
+  Use a @classmethod decorator below @pytest.fixture and set attributes on cls instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#class-scoped-fixture-as-instance-method
+    fixturefunc = resolve_fixture_function(fixturedef, request)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================================ tests coverage ================================
+_______________ coverage: platform darwin, python 3.15.2-final-0 _______________
+
+Name                                   Stmts   Miss  Cover   Missing
+--------------------------------------------------------------------
+meteomonitor/__init__.py                  39      5    87%   21, 32-34, 60
+meteomonitor/config.py                    73     10    86%   91, 97, 107, 114-115, 117, 125-126, 128, 135
+meteomonitor/controller.py               163     33    80%   65, 78, 82, 87-89, 105, 112-113, 116, 121, 140, 148-149, 151, 157, 168, 175-176, 181, 188, 212, 215, 218, 220, 244-246, 248, 251, 258, 260, 267
+meteomonitor/models.py                    55      3    95%   99, 124, 128
+meteomonitor/providers/__init__.py         0      0   100%
+meteomonitor/providers/base.py             8      0   100%
+meteomonitor/providers/demo.py            61      2    97%   90, 92
+meteomonitor/providers/open_meteo.py      76     57    25%   27-31, 36-46, 49-68, 74-92, 97-110, 114, 117, 134-165
+meteomonitor/repository.py                87      8    91%   105-109, 126-131
+meteomonitor/service.py                   79     14    82%   56, 59-61, 107, 116, 139-145, 160
+--------------------------------------------------------------------
+TOTAL                                    641    132    79%
+================ 13 passed, 609 deselected, 1 warning in 14.87s ================
