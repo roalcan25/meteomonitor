@@ -38,9 +38,11 @@ class OpenMeteoClient(WeatherProvider):
             {"name": query, "count": limit, "language": "es", "format": "json"},
             "el servicio de búsqueda de ciudades",
         )
+        # Sin coincidencias Open-Meteo omite la clave "results"; si existe, tiene que ser una lista.
+        items = data.get("results", [])
+        if not isinstance(items, list):
+            raise ConnectionError("Respuesta inesperada del servicio de búsqueda de ciudades.")
         try:
-            # Sin coincidencias Open-Meteo omite la clave "results".
-            items = data.get("results") or []
             cities = [city for city in map(self._parse_city, items) if city is not None]
         except (AttributeError, TypeError) as exc:
             raise ConnectionError(
@@ -96,10 +98,13 @@ class OpenMeteoClient(WeatherProvider):
 
     @staticmethod
     def _parse_city(item: dict[str, Any]) -> City | None:
-        """Convierte un resultado de geocoding; descarta los incompletos."""
+        """Convierte un resultado de geocoding; descarta los incompletos (sin nombre o coordenadas)."""
         try:
+            name = item["name"]
+            if name is None or not str(name).strip():
+                return None
             return City(
-                name=str(item["name"]),
+                name=str(name),
                 country=str(item.get("country") or ""),
                 admin1=item.get("admin1") or None,
                 latitude=float(item["latitude"]),

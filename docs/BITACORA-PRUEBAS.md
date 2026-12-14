@@ -34,3 +34,11 @@ Registro de cada petición durante la creación del entorno de pruebas asistida 
 - Decisiones: el texto exacto de `describe()` solo se fija para temperatura (ejemplo de RF-09); no se prueba el máximo/mínimo de `REFRESH_SECONDS` ni los booleanos distintos de 0/1 (no están en los requisitos); la alerta de Sevilla y Dubái se prueba a las 15:00 UTC en 4 fechas (A-7); Tarifa solo debe ser la de más viento.
 - Cobertura con `-m unit`: models 95 %, config 99 %, providers 100 % (demo 100 %, open_meteo 100 %, base 100 %); total 60 %.
 - No verificado: que las pruebas detecten errores inyectados (es T-05).
+
+### [T-03b] Corrección de los 2 defectos encontrados por las pruebas unitarias — 2026-12-14
+- Defecto 1 (RNF-06): con `{"results": "texto"}` o `{...}` en geocoding, `search_cities` devolvía `[]` en lugar de `ConnectionError`. Corrección en `open_meteo.py`: si `results` existe y no es una lista, lanza `ConnectionError`; si falta, sigue devolviendo `[]`.
+- Defecto 2 (RF-01): un resultado con `"name": null` se devolvía con el nombre «None». Corrección: `_parse_city` descarta los nombres nulos o vacíos, como los que no tienen nombre o latitud.
+- Las pruebas no se modificaron: `-m unit` pasa de 322 + 2 en rojo a 324 en verde; `-m "not e2e"` da 326 en verde. Cobertura de `open_meteo.py`: 97 % (líneas 47-48).
+- `scripts/run_tests.sh`: el log sustituye la ruta del repositorio por `.` y la carpeta personal por `~` antes de guardarse; se limpiaron los 3 logs existentes y `grep "/Users/" docs/evidencias/*` no devuelve nada.
+- Logs incluidos: `T-03_unit_con_fallos.log` (los 2 fallos, solo con la ruta limpiada), `pytest_unit.log` y `pytest_not_e2e.log` (tras la corrección).
+- Observación: el `except (AttributeError, TypeError)` de `search_cities` ya no se puede alcanzar (`_parse_city` captura esos errores); no se quitó por no ampliar la corrección aprobada.

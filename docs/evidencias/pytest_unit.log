@@ -1,0 +1,38 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pytest.ini
+testpaths: tests
+plugins: cov-7.1.0, playwright-0.10.0
+collected 326 items / 2 deselected / 324 selected
+
+tests/unit/test_bloqueo_red.py ....                                      [  1%]
+tests/unit/test_config.py .............................................. [ 15%]
+...                                                                      [ 16%]
+tests/unit/test_demo.py ................................................ [ 31%]
+...............                                                          [ 35%]
+tests/unit/test_fakes.py .....                                           [ 37%]
+tests/unit/test_models.py .............................................. [ 51%]
+........................................................................ [ 73%]
+....................                                                     [ 79%]
+tests/unit/test_open_meteo.py .......................................... [ 92%]
+.......................                                                  [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform darwin, python 3.15.2-final-0 _______________
+
+Name                                   Stmts   Miss  Cover   Missing
+--------------------------------------------------------------------
+meteomonitor/__init__.py                  39     24    38%   21, 29-34, 53-83
+meteomonitor/config.py                    73      1    99%   97
+meteomonitor/controller.py               160    112    30%   35-38, 41-56, 61, 64, 67, 75-94, 99, 102-116, 119-121, 126-141, 144-157, 162, 165-176, 179-181, 187, 192, 204, 209-218, 228, 239-249, 253-258, 262-265
+meteomonitor/models.py                    55      3    95%   72-73, 99
+meteomonitor/providers/__init__.py         0      0   100%
+meteomonitor/providers/base.py             8      0   100%
+meteomonitor/providers/demo.py            61      0   100%
+meteomonitor/providers/open_meteo.py      79      2    97%   47-48
+meteomonitor/repository.py                87     58    33%   61, 66-73, 77-79, 89-110, 121-123, 126-131, 134-136, 140-142, 153-180, 184-189, 193-198, 202-206, 212-219, 228-230, 243-245, 251, 265
+meteomonitor/service.py                   79     55    30%   35-39, 45, 54-63, 67, 70, 82-99, 106-109, 115-117, 120, 123, 135-145, 149-150, 154-155, 158-160
+--------------------------------------------------------------------
+TOTAL                                    641    255    60%
+====================== 324 passed, 2 deselected in 1.03s =======================

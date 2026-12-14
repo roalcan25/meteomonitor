@@ -86,7 +86,8 @@ descritas en [docs/02-plan-pruebas.md](docs/02-plan-pruebas.md). Requieren macOS
 ./scripts/run_tests.sh e2e --headed      # lo que sigue al marcador va a pytest (aquí, ver el navegador)
 ```
 
-- Cada ejecución guarda su salida en `docs/evidencias/pytest_<marcador>.log` (con `LOG_FILE=ruta` se elige otro nombre).
+- Cada ejecución guarda su salida en `docs/evidencias/pytest_<marcador>.log` (con `LOG_FILE=ruta` se elige otro nombre),
+  con la ruta del repositorio sustituida por `.` para que el log se pueda publicar.
   Sin el script: `.venv/bin/python -m pytest -m "not e2e"`.
 - **Cobertura** del paquete `meteomonitor`: el resumen con las líneas sin cubrir sale en la terminal en cada ejecución.
   Informe HTML: `.venv/bin/python -m pytest -m "not e2e" --cov-report=html` y abre `htmlcov/index.html`.
