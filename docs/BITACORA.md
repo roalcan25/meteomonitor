@@ -137,3 +137,42 @@ Registro de cada petición durante el desarrollo asistido por IA. Una entrada po
   - No se generaron tests en el proyecto (acordado).
   - No verificado: un timeout real por red (solo simulado) y gunicorn en esta iteración. `get_weather` aún no tiene endpoint, así que solo se probó con el script.
 - **Estado / pendiente:** iteración 2 completada a falta de que la revise el usuario con curl. Siguiente: iteración 3 (repositorio SQLite, `WeatherService` y favoritas).
+
+---
+
+### [P-05] Iteración 3 — repositorio SQLite y ciudades favoritas — 2026-12-14
+- **Objetivo:** implementar la iteración 3: base de datos SQLite creada al arrancar, `WeatherService` y alta, listado y baja de ciudades favoritas con carga inicial de 24 h de histórico.
+- **Archivos creados/modificados:**
+  - `meteomonitor/repository.py` (creado): `ReadingRepository` con el esquema de las tres tablas, `init_schema`, `add_city`, `get_city`, `find_city_by_coords`, `list_cities`, `delete_city` y `save_readings`.
+  - `meteomonitor/service.py` (creado): `WeatherService` con `search_cities`, `add_favorite`, `remove_favorite` y `list_favorites`.
+  - `meteomonitor/controller.py` (modificado): el constructor recibe `WeatherService` en lugar del proveedor; rutas `GET/POST /api/cities` y `DELETE /api/cities/<id>`; validación del cuerpo del POST.
+  - `meteomonitor/__init__.py` (modificado): `create_app(config, provider, repository, now)` compone repositorio, servicio y reloj; llama a `init_schema()` al arrancar.
+  - `docs/01-definicion.md` (modificado): rutas `/api/favorites` → `/api/cities`, firmas reales de `add_city`, `save_readings` y `add_favorite`, índice redundante de `readings`, iteración 3.
+- **Decisiones tomadas y por qué:**
+  - **Rutas `/api/cities`** (y no `/api/favorites` como decía el diseño), según los criterios que dio el usuario.
+  - **Una conexión SQLite por operación**, con `PRAGMA foreign_keys = ON`, para poder usarla desde varios hilos del servidor y para que el borrado en cascada funcione.
+  - **Reloj inyectado:** `add_city` y `save_readings` reciben la hora (`created_at`, `fetched_at`) en vez de leerla ellos, de modo que el repositorio no depende del reloj del sistema.
+  - **Duplicados:** `add_city` devuelve `(ciudad, creada)`; si las coordenadas ya existen, la restricción `UNIQUE` hace que devuelva la existente con `creada = False` y el controlador responde 409. Así no hace falta una excepción propia.
+  - **Coordenadas redondeadas a 4 decimales** (unos 11 m) al recibirlas, para detectar duplicados aunque cambie la precisión. Open-Meteo da 5 decimales: Madrid pasa de `-3.70256` a `-3.7026` al guardarse.
+  - **Alta tolerante a fallos:** si `get_weather` lanza `ConnectionError`, la ciudad se guarda igualmente (201), sin lecturas, y se registra un aviso en el log (CU-01, flujo 4b).
+  - **Al dar de alta se guardan 25 lecturas:** 24 horarias más la actual.
+  - **Validación del POST (decidida por el asistente):** `name` obligatorio; `country` y `admin1` opcionales; `latitude` entre -90 y 90 y `longitude` entre -180 y 180, numéricas (no booleanas ni NaN); `timezone` obligatorio, con caracteres permitidos y máximo 64; textos de máximo 120 caracteres. El cuerpo se lee como JSON aunque falte la cabecera `Content-Type`. La zona horaria no se comprueba contra la base de datos de zonas, para no depender de `tzdata` en otros sistemas.
+  - **Tabla `alert_rules` creada ya**, aunque sus métodos y `AlertRule` llegan en la iteración 4, para no migrar el esquema después.
+  - **No se implementan todavía** `get_latest_reading`, `get_readings_since`, `purge_readings_before` ni los métodos de reglas, porque esta iteración no los usa. La definición los situaba en esta iteración ("CRUD de las tres tablas").
+  - **Sin índice adicional en `readings`:** el `UNIQUE (city_id, observed_at)` ya crea el índice. Se corrige la definición, que listaba uno aparte.
+  - **El modo demo usa ya `demo.db`** (`config.active_db_path`), pero sigue usando `OpenMeteoClient`: el proveedor demo llega en la iteración 6.
+- **Problemas o errores encontrados:**
+  - Los criterios de aceptación no venían en el primer mensaje. Se dedujeron de la definición hasta que el usuario los envió, y con ellos cambiaron las rutas de `/api/favorites` a `/api/cities`.
+  - Las rutas `/api/favorites` se habían escrito antes de recibirlos; se cambiaron antes de probar.
+- **Verificación realizada** (Python 3.15.2, API real de Open-Meteo, BD en `instance/meteomonitor.db`):
+  1. Con la BD borrada, al arrancar se crea `instance/meteomonitor.db` con `alert_rules`, `cities` y `readings`.
+  2. `POST /api/cities` con Madrid → 201 con `"id":1`; `GET /api/cities` la lista.
+  3. Repetir el POST → 409 `{"error":"Madrid, Comunidad Autónoma de Madrid, España ya está en favoritas."}`; `cities` sigue con 1 fila.
+  4. Cuerpos inválidos → 400 con mensaje en español: `{"name":"X"}`, latitud 91, longitud 181, latitud `"a"`, `name` vacío, texto que no es JSON y `[1]`. Ninguno insertó filas.
+  5. Tras reiniciar el servidor, Madrid sigue en `GET /api/cities`.
+  6. Con Madrid y Valencia (25 lecturas cada una): `DELETE /api/cities/1` → 204 y solo quedan las lecturas de Valencia; repetirlo y `DELETE /api/cities/999` → 404 `{"error": ...}`.
+  - Extra: con `METEOMONITOR_FORECAST_URL` apuntando a una URL muerta, el alta de Sevilla da 201, con 0 lecturas y el aviso en el log.
+  - Los logs del servidor no contienen ninguna traza (`Traceback`).
+  - Las pruebas dejaron BDs de prueba que se borraron al terminar: `instance/` no existe y no hay ningún servidor en marcha.
+  - No verificado: carga concurrente, gunicorn en esta iteración y un directorio de BD sin permisos de escritura (en ese caso el arranque falla con el error de sqlite3 sin mensaje propio). No se generaron tests en el proyecto (acordado).
+- **Estado / pendiente:** iteración 3 completada a falta de que la revise el usuario. Siguiente: iteración 4 (caché, resiliencia, alertas, retención, dashboard e histórico).

@@ -1,34 +1,35 @@
 """Capa de presentación HTTP: rutas Flask de MeteoMonitor.
 
-El controlador solo traduce peticiones HTTP a llamadas de las capas inferiores
-y sus resultados a JSON/HTML. No contiene lógica de negocio ni SQL.
+El controlador solo valida la entrada, traduce peticiones HTTP a llamadas de
+``WeatherService`` y sus resultados a JSON/HTML. No contiene lógica de negocio
+ni SQL.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict
+from typing import Any
 
 from flask import Blueprint, current_app, jsonify, render_template, request
 
 from .config import Config
-from .providers.base import WeatherProvider
+from .models import City
+from .service import WeatherService
 
 SEARCH_MIN_CHARS = 2
 SEARCH_MAX_CHARS = 100
-SEARCH_LIMIT = 10
+TEXT_MAX_CHARS = 120
+COORD_DECIMALS = 4  # ~11 m: dos puntos tan cercanos se consideran la misma ciudad
+_TIMEZONE_RE = re.compile(r"^[A-Za-z0-9_+\-/]{1,64}$")
 
 
 class DashboardController:
-    """Expone la página única y la API JSON mediante un Blueprint de Flask.
+    """Expone la página única y la API JSON mediante un Blueprint de Flask."""
 
-    Recibe sus dependencias por constructor (no las crea). En la iteración 2 la
-    búsqueda de ciudades usa directamente el proveedor; a partir de la
-    iteración 3 pasará por WeatherService.
-    """
-
-    def __init__(self, config: Config, provider: WeatherProvider) -> None:
+    def __init__(self, config: Config, service: WeatherService) -> None:
         self._config = config
-        self._provider = provider
+        self._service = service
         self.blueprint = Blueprint("dashboard", __name__)
         self._register_routes()
 
@@ -38,6 +39,14 @@ class DashboardController:
         bp.add_url_rule("/health", view_func=self.health, methods=["GET"])
         bp.add_url_rule("/api/status", view_func=self.status, methods=["GET"])
         bp.add_url_rule("/api/cities/search", view_func=self.search, methods=["GET"])
+        # Las ciudades guardadas (favoritas) viven en /api/cities.
+        bp.add_url_rule("/api/cities", view_func=self.list_favorites, methods=["GET"])
+        bp.add_url_rule("/api/cities", view_func=self.add_favorite, methods=["POST"])
+        bp.add_url_rule(
+            "/api/cities/<int:city_id>", view_func=self.delete_favorite, methods=["DELETE"]
+        )
+
+    # --- Página y estado -----------------------------------------------------
 
     def index(self):
         return render_template(
@@ -55,6 +64,8 @@ class DashboardController:
             refresh_seconds=self._config.refresh_seconds,
         )
 
+    # --- Búsqueda de ciudades ------------------------------------------------
+
     def search(self):
         query = request.args.get("q", "").strip()
         if len(query) < SEARCH_MIN_CHARS:
@@ -66,7 +77,7 @@ class DashboardController:
                 f"La búsqueda es demasiado larga (máximo {SEARCH_MAX_CHARS} caracteres).", 400
             )
         try:
-            cities = self._provider.search_cities(query, SEARCH_LIMIT)
+            cities = self._service.search_cities(query)
         except ConnectionError as exc:
             current_app.logger.warning("Búsqueda de ciudades fallida: %s", exc)
             return self._error(
@@ -77,6 +88,77 @@ class DashboardController:
         # El id solo existe en ciudades guardadas (favoritas), no en resultados de búsqueda.
         return jsonify([{k: v for k, v in asdict(c).items() if k != "id"} for c in cities])
 
+    # --- Favoritas -----------------------------------------------------------
+
+    def list_favorites(self):
+        return jsonify([asdict(city) for city in self._service.list_favorites()])
+
+    def add_favorite(self):
+        payload = request.get_json(force=True, silent=True)
+        if not isinstance(payload, dict):
+            return self._error(
+                "El cuerpo debe ser un objeto JSON con los datos de la ciudad "
+                "(name, country, admin1, latitude, longitude, timezone).",
+                400,
+            )
+        try:
+            city = self._parse_city(payload)
+        except ValueError as exc:
+            return self._error(str(exc), 400)
+        saved, created = self._service.add_favorite(city)
+        if not created:
+            return self._error(f"{saved.display_name()} ya está en favoritas.", 409)
+        return jsonify(asdict(saved)), 201
+
+    def delete_favorite(self, city_id: int):
+        if not self._service.remove_favorite(city_id):
+            return self._error(f"No existe ninguna ciudad favorita con id {city_id}.", 404)
+        return "", 204
+
+    # --- Auxiliares ----------------------------------------------------------
+
     @staticmethod
     def _error(message: str, status: int):
         return jsonify(error=message), status
+
+    @classmethod
+    def _parse_city(cls, payload: dict[str, Any]) -> City:
+        """Valida el cuerpo de una petición y lo convierte en ``City`` (o ``ValueError``)."""
+        return City(
+            name=cls._text(payload, "name", required=True),
+            country=cls._text(payload, "country", required=False) or "",
+            admin1=cls._text(payload, "admin1", required=False),
+            latitude=cls._coordinate(payload, "latitude", 90),
+            longitude=cls._coordinate(payload, "longitude", 180),
+            timezone=cls._timezone(payload),
+        )
+
+    @staticmethod
+    def _text(payload: dict[str, Any], key: str, required: bool) -> str | None:
+        value = payload.get(key)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            if required:
+                raise ValueError(f"Falta el campo «{key}».")
+            return None
+        if not isinstance(value, str):
+            raise ValueError(f"El campo «{key}» debe ser texto.")
+        value = value.strip()
+        if len(value) > TEXT_MAX_CHARS:
+            raise ValueError(f"El campo «{key}» es demasiado largo (máximo {TEXT_MAX_CHARS} caracteres).")
+        return value
+
+    @staticmethod
+    def _coordinate(payload: dict[str, Any], key: str, limit: int) -> float:
+        value = payload.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"El campo «{key}» es obligatorio y debe ser un número.")
+        if not -limit <= value <= limit:  # también rechaza NaN e infinitos
+            raise ValueError(f"El campo «{key}» debe estar entre -{limit} y {limit}.")
+        return round(float(value), COORD_DECIMALS)
+
+    @staticmethod
+    def _timezone(payload: dict[str, Any]) -> str:
+        value = payload.get("timezone")
+        if not isinstance(value, str) or not _TIMEZONE_RE.match(value.strip()):
+            raise ValueError("El campo «timezone» es obligatorio (p. ej. Europe/Madrid).")
+        return value.strip()

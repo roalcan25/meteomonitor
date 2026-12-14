@@ -40,8 +40,8 @@ La app está pensada para **no romperse**:
 | ID | Requisito | Prioridad | Criterio de aceptación verificable |
 |----|-----------|-----------|------------------------------------|
 | RF-01 | Buscar una ciudad por nombre usando la API de geocoding. | Alta | `GET /api/cities/search?q=Valencia` devuelve como máximo 10 resultados (en español) con nombre, región, país, latitud, longitud y zona horaria; si no hay coincidencias, una lista vacía. Si `q` falta, está vacío o tiene menos de 2 caracteres, la respuesta es 400 con `{"error": ...}` en español. |
-| RF-02 | Añadir una ciudad de los resultados a favoritas. | Alta | Tras `POST /api/favorites`, la ciudad aparece en `GET /api/favorites` y en el panel. Si se añade otra vez la misma ciudad (mismas coordenadas), la respuesta es 409 y no se duplica. |
-| RF-03 | Eliminar una ciudad favorita. | Alta | Tras `DELETE /api/favorites/<id>`, la ciudad desaparece del panel y se borran sus lecturas y sus reglas de alerta específicas. Si el id no existe, la respuesta es 404. |
+| RF-02 | Añadir una ciudad de los resultados a favoritas. | Alta | Tras `POST /api/cities`, la ciudad aparece en `GET /api/cities` y en el panel. Si se añade otra vez la misma ciudad (mismas coordenadas), la respuesta es 409 y no se duplica. |
+| RF-03 | Eliminar una ciudad favorita. | Alta | Tras `DELETE /api/cities/<id>`, la ciudad desaparece del panel y se borran sus lecturas y sus reglas de alerta específicas. Si el id no existe, la respuesta es 404. |
 | RF-04 | Mostrar el tiempo actual de cada favorita: temperatura, sensación térmica, humedad, viento y estado del cielo. | Alta | Cada tarjeta del panel muestra los 5 datos con sus unidades (°C, %, km/h) y el estado en texto en español, traducido del código WMO. |
 | RF-05 | Refrescar el panel automáticamente. | Alta | El navegador vuelve a pedir `/api/dashboard` cada `METEOMONITOR_REFRESH_SECONDS` (300 s por defecto) sin recargar la página. El servidor no llama a la API externa para una ciudad si su última lectura tiene menos de `METEOMONITOR_CACHE_TTL_SECONDS` (600 s por defecto). Se comprueba con el campo `source` de la respuesta (`cache` o `api`). |
 | RF-06 | Guardar en SQLite cada lectura obtenida de la API. | Alta | Cada lectura nueva queda en la tabla `readings`. Al añadir una favorita se cargan sus últimas 24 h por horas (`past_days=1`), así que justo después de añadirla tiene al menos 20 lecturas. |
@@ -180,11 +180,11 @@ app/
 | GET | `/health` | Comprobación de vida | 200 `{"status":"ok"}` |
 | GET | `/api/status` | Configuración visible: `demo`, `refresh_seconds` | 200 |
 | GET | `/api/cities/search?q=` | Buscar ciudades (RF-01) | 200, 400, 503 |
-| GET | `/api/favorites` | Listar favoritas | 200 |
-| POST | `/api/favorites` | Añadir favorita (cuerpo: datos de la ciudad del resultado de búsqueda) | 201, 400, 409 |
-| DELETE | `/api/favorites/<id>` | Eliminar favorita | 204, 404 |
+| GET | `/api/cities` | Listar favoritas | 200 |
+| POST | `/api/cities` | Añadir favorita (cuerpo: datos de la ciudad del resultado de búsqueda) | 201, 400, 409 |
+| DELETE | `/api/cities/<id>` | Eliminar favorita | 204, 404 |
 | GET | `/api/dashboard` | Estado actual de todas las favoritas con alertas | 200 |
-| GET | `/api/favorites/<id>/history?hours=24` | Lecturas para la gráfica (1–168 h) | 200, 400, 404 |
+| GET | `/api/cities/<id>/history?hours=24` | Lecturas para la gráfica (1–168 h) | 200, 400, 404 |
 | GET | `/api/alerts` | Listar reglas | 200 |
 | POST | `/api/alerts` | Crear regla | 201, 400, 404 |
 | DELETE | `/api/alerts/<id>` | Eliminar regla | 204, 404 |
@@ -312,12 +312,12 @@ classDiagram
     class ReadingRepository {
         -db_path: str
         +init_schema() None
-        +add_city(city: City) City
+        +add_city(city: City, created_at: datetime) tuple~City, bool~
         +get_city(city_id: int) City | None
         +find_city_by_coords(lat, lon) City | None
         +list_cities() list~City~
         +delete_city(city_id: int) bool
-        +save_readings(readings: list~Reading~) int
+        +save_readings(city_id: int, readings: list~Reading~, fetched_at: datetime) int
         +get_latest_reading(city_id: int) Reading | None
         +get_readings_since(city_id: int, since: datetime) list~Reading~
         +purge_readings_before(cutoff: datetime) int
@@ -334,7 +334,7 @@ classDiagram
         -cache_ttl: timedelta
         -retention: timedelta
         +search_cities(query: str) list~City~
-        +add_favorite(city: City, history_hours: int) City
+        +add_favorite(city: City) tuple~City, bool~
         +remove_favorite(city_id: int) bool
         +list_favorites() list~City~
         +get_dashboard() list~dict~
@@ -388,7 +388,7 @@ classDiagram
   3. Si el proveedor lanza `ConnectionError`, devuelve la última lectura guardada (`source: stored`, `offline: true`), o `source: none` si no hay ninguna.
 - **`add_favorite`**: usa `get_weather` para cargar las últimas 24 h; si falla, la ciudad se guarda igualmente (CU-01, flujo 4b).
 - **`get_weather`** devuelve la lectura actual y el histórico de las últimas 24 h (ordenado, sin previsión futura) en una sola llamada de *forecast*.
-- **Modo demo:** al arrancar con `demo.db` vacía, `create_app()` llama a `service.add_favorite(c, history_hours=48)` para cada ciudad de `DemoWeatherClient.default_favorites()` y crea 2 reglas de ejemplo. Reutiliza los mismos métodos del modo normal.
+- **Modo demo:** al arrancar con `demo.db` vacía, `create_app()` llama a `service.add_favorite(c)` para cada ciudad (el proveedor demo devuelve 48 h de histórico en `get_weather`) de `DemoWeatherClient.default_favorites()` y crea 2 reglas de ejemplo. Reutiliza los mismos métodos del modo normal.
 
 ---
 
@@ -439,7 +439,7 @@ erDiagram
 |-------|----------------------|--------|
 | `cities` | `UNIQUE (latitude, longitude)` | Evitar favoritas duplicadas (RF-02 → 409). |
 | `readings` | `UNIQUE (city_id, observed_at)` + inserción con `INSERT OR IGNORE` | Si la carga horaria y la lectura actual coinciden en el mismo instante, no se duplican. |
-| `readings` | `INDEX idx_readings_city_time (city_id, observed_at)` | Hace rápidas las consultas de última lectura e histórico. |
+| `readings` | (sin índice adicional) | El índice que crea `UNIQUE (city_id, observed_at)` ya cubre las consultas de última lectura e histórico; un `INDEX (city_id, observed_at)` aparte sería redundante. |
 | `alert_rules` | `CHECK (metric IN ('temperature','apparent_temperature','humidity','wind_speed'))`, `CHECK (operator IN ('>','>=','<','<='))` | Validación también en la capa de datos. |
 | (conexión) | `PRAGMA foreign_keys = ON` en cada conexión | SQLite no aplica `ON DELETE CASCADE` si no se activa. |
 
@@ -469,16 +469,18 @@ Seis iteraciones, en el orden acordado. Cada una se cierra cuando la compruebas 
   - Con `METEOMONITOR_GEOCODING_URL=http://127.0.0.1:9/x` → 503 con `{"error": ...}` en español, sin traza, y el servidor sigue respondiendo.
 
 ### Iteración 3 — Repositorio SQLite y favoritas
-- **Contenido:** `repository.py` (esquema y CRUD de las tres tablas) y creación de la BD al arrancar. En `WeatherService`: `add_favorite` (con carga de 24 h), `remove_favorite` y `list_favorites`. Rutas `GET/POST/DELETE /api/favorites`.
+- **Contenido:** `repository.py` (esquema de las tres tablas, creación de la BD al arrancar, CRUD de ciudades y `save_readings`; las consultas de lecturas y las reglas de alerta se añaden en la iteración 4) y `service.py` (`WeatherService`: `search_cities`, `add_favorite` con carga de 24 h, `remove_favorite` y `list_favorites`). El controlador pasa a recibir el servicio. Rutas `GET/POST/DELETE /api/cities` (las ciudades guardadas son las favoritas).
 - **RF:** RF-02, RF-03, RF-06; RNF-04.
 - **Comprobación:**
-  - Al arrancar sin BD aparece `instance/meteomonitor.db`.
-  - `curl -X POST` con una ciudad → 201; repetir → 409.
-  - `sqlite3 instance/meteomonitor.db "select count(*) from readings"` → al menos 20.
-  - `curl -X DELETE .../1` → 204 y las lecturas de esa ciudad quedan a 0.
+  - Con la BD borrada, al arrancar se crea `instance/meteomonitor.db` con las tres tablas (`sqlite3 instance/meteomonitor.db ".tables"`).
+  - `POST /api/cities` con una ciudad de la búsqueda → 201 con su `id`; `GET /api/cities` la lista.
+  - Repetir el POST → 409 en español, sin duplicar.
+  - JSON incompleto o con latitud/longitud fuera de rango → 400 en español.
+  - Reiniciar el servidor → las favoritas siguen ahí.
+  - `DELETE /api/cities/<id>` → 204; si no existe → 404 con `{"error": ...}`; sus lecturas desaparecen (`select city_id, count(*) from readings group by city_id`).
 
 ### Iteración 4 — Servicio: caché, resiliencia, alertas y retención
-- **Contenido:** `get_dashboard` con TTL, resiliencia (`ConnectionError` → datos guardados), evaluación de reglas, retención y `get_history`. Rutas `/api/dashboard`, `/api/favorites/<id>/history` y CRUD de `/api/alerts`.
+- **Contenido:** `get_dashboard` con TTL, resiliencia (`ConnectionError` → datos guardados), evaluación de reglas, retención y `get_history`. Rutas `/api/dashboard`, `/api/cities/<id>/history` y CRUD de `/api/alerts`.
 - **RF:** RF-04 (datos), RF-05 (lado servidor), RF-08, RF-09 (datos), RF-10, RF-12.
 - **Comprobación:**
   - `curl /api/dashboard` dos veces seguidas: la primera da `source: api` y la segunda `source: cache`.
