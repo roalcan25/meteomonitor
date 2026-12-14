@@ -1,0 +1,87 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pytest.ini
+testpaths: tests
+plugins: cov-7.1.0, playwright-0.10.0
+collected 326 items / 2 deselected / 324 selected
+
+tests/unit/test_bloqueo_red.py ....                                      [  1%]
+tests/unit/test_config.py .............................................. [ 15%]
+...                                                                      [ 16%]
+tests/unit/test_demo.py ................................................ [ 31%]
+...............                                                          [ 35%]
+tests/unit/test_fakes.py .....                                           [ 37%]
+tests/unit/test_models.py .............................................. [ 51%]
+........................................................................ [ 73%]
+....................                                                     [ 79%]
+tests/unit/test_open_meteo.py .....F.................................... [ 92%]
+..................F....                                                  [100%]
+
+=================================== FAILURES ===================================
+_ test_rf01_05_un_resultado_sin_nombre_o_sin_coordenadas_no_aparece[nombre-nulo] _
+
+fake_session = <tests.fakes.FakeSession object at 0x1064ba250>
+incompleto = <function <lambda> at 0x10652cb40>
+
+    @pytest.mark.parametrize(
+        "incompleto",
+        [
+            pytest.param(lambda: ciudad_geocoding(1, name=None), id="nombre-nulo"),
+            pytest.param(lambda: {k: v for k, v in ciudad_geocoding(1).items() if k != "name"}, id="sin-nombre"),
+            pytest.param(lambda: ciudad_geocoding(1, latitude=None), id="latitud-nula"),
+            pytest.param(lambda: {k: v for k, v in ciudad_geocoding(1).items() if k != "latitude"}, id="sin-latitud"),
+            pytest.param(lambda: ciudad_geocoding(1, longitude=None), id="longitud-nula"),
+            pytest.param(lambda: {k: v for k, v in ciudad_geocoding(1).items() if k != "longitude"}, id="sin-longitud"),
+        ],
+    )
+    def test_rf01_05_un_resultado_sin_nombre_o_sin_coordenadas_no_aparece(fake_session, incompleto):
+        """RF01-05: un resultado al que le falta el nombre o una coordenada se descarta; los demás se conservan."""
+        fake_session.respond_json({"results": [ciudad_geocoding(0), incompleto(), ciudad_geocoding(2)]})
+    
+        ciudades = crear_cliente(fake_session).search_cities("ciudad")
+    
+>       assert [c.name for c in ciudades] == ["Ciudad 0", "Ciudad 2"]
+E       AssertionError: assert ['Ciudad 0', ...', 'Ciudad 2'] == ['Ciudad 0', 'Ciudad 2']
+E         
+E         At index 1 diff: 'None' != 'Ciudad 2'
+E         Left contains one more item: 'Ciudad 2'
+E         Use -v to get more diff
+
+tests/unit/test_open_meteo.py:131: AssertionError
+_ test_rf10_07_una_busqueda_con_estructura_inesperada_es_connectionerror[results-es-un-texto] _
+
+fake_session = <tests.fakes.FakeSession object at 0x1066f8650>
+respuesta = <function <lambda> at 0x10652e560>
+
+    @pytest.mark.parametrize("respuesta", ESTRUCTURAS_INESPERADAS_DE_BUSQUEDA)
+    def test_rf10_07_una_busqueda_con_estructura_inesperada_es_connectionerror(fake_session, respuesta):
+        """RF10-07 / RNF-06: «cualquier fallo de formato» en la búsqueda."""
+        fake_session.respond_json(respuesta())
+    
+>       with pytest.raises(ConnectionError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ConnectionError
+
+tests/unit/test_open_meteo.py:308: Failed
+================================ tests coverage ================================
+_______________ coverage: platform darwin, python 3.15.2-final-0 _______________
+
+Name                                   Stmts   Miss  Cover   Missing
+--------------------------------------------------------------------
+meteomonitor/__init__.py                  39     24    38%   21, 29-34, 53-83
+meteomonitor/config.py                    73      1    99%   97
+meteomonitor/controller.py               160    112    30%   35-38, 41-56, 61, 64, 67, 75-94, 99, 102-116, 119-121, 126-141, 144-157, 162, 165-176, 179-181, 187, 192, 204, 209-218, 228, 239-249, 253-258, 262-265
+meteomonitor/models.py                    55      3    95%   72-73, 99
+meteomonitor/providers/__init__.py         0      0   100%
+meteomonitor/providers/base.py             8      0   100%
+meteomonitor/providers/demo.py            61      0   100%
+meteomonitor/providers/open_meteo.py      74      0   100%
+meteomonitor/repository.py                87     58    33%   61, 66-73, 77-79, 89-110, 121-123, 126-131, 134-136, 140-142, 153-180, 184-189, 193-198, 202-206, 212-219, 228-230, 243-245, 251, 265
+meteomonitor/service.py                   79     55    30%   35-39, 45, 54-63, 67, 70, 82-99, 106-109, 115-117, 120, 123, 135-145, 149-150, 154-155, 158-160
+--------------------------------------------------------------------
+TOTAL                                    636    253    60%
+=========================== short test summary info ============================
+FAILED tests/unit/test_open_meteo.py::test_rf01_05_un_resultado_sin_nombre_o_sin_coordenadas_no_aparece[nombre-nulo]
+FAILED tests/unit/test_open_meteo.py::test_rf10_07_una_busqueda_con_estructura_inesperada_es_connectionerror[results-es-un-texto]
+================= 2 failed, 322 passed, 2 deselected in 1.04s ==================
