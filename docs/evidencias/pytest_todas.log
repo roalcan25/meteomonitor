@@ -1,0 +1,60 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pytest.ini
+testpaths: tests
+plugins: cov-7.1.0, playwright-0.10.0
+collected 622 items
+
+tests/e2e/test_interfaz.py .............                                 [  2%]
+tests/integration/test_api_alertas.py .................................. [  7%]
+............................                                             [ 12%]
+tests/integration/test_api_ciudades.py ................................. [ 17%]
+................                                                         [ 19%]
+tests/integration/test_api_entradas_invalidas.py ....................... [ 23%]
+......................................................................   [ 34%]
+tests/integration/test_api_panel.py .........................            [ 38%]
+tests/integration/test_arranque.py .....                                 [ 39%]
+tests/integration/test_humo.py ..                                        [ 40%]
+tests/integration/test_repository.py .....................               [ 43%]
+tests/integration/test_service.py ............................           [ 47%]
+tests/unit/test_bloqueo_red.py ....                                      [ 48%]
+tests/unit/test_config.py .............................................. [ 55%]
+...                                                                      [ 56%]
+tests/unit/test_demo.py ................................................ [ 64%]
+...............                                                          [ 66%]
+tests/unit/test_fakes.py .....                                           [ 67%]
+tests/unit/test_models.py .............................................. [ 74%]
+........................................................................ [ 86%]
+....................                                                     [ 89%]
+tests/unit/test_open_meteo.py .......................................... [ 96%]
+.......................                                                  [100%]
+
+=============================== warnings summary ===============================
+tests/e2e/test_interfaz.py::test_rf02_08_buscar_sevilla_y_anadirla_muestra_su_tarjeta[chromium]
+  ./.venv/lib/python3.15/site-packages/_pytest/fixtures.py:1392: PytestRemovedIn10Warning: Session-scoped fixtures defined as instance methods are deprecated.
+  Instance attributes set in the 'base_url' fixture will NOT be visible to test methods,
+  as each test gets a new instance while the fixture runs only once per class.
+  Use a @classmethod decorator below @pytest.fixture and set attributes on cls instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#class-scoped-fixture-as-instance-method
+    fixturefunc = resolve_fixture_function(fixturedef, request)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================================ tests coverage ================================
+_______________ coverage: platform darwin, python 3.15.2-final-0 _______________
+
+Name                                   Stmts   Miss  Cover   Missing
+--------------------------------------------------------------------
+meteomonitor/__init__.py                  39      4    90%   21, 32-34
+meteomonitor/config.py                    73      1    99%   97
+meteomonitor/controller.py               163      0   100%
+meteomonitor/models.py                    55      1    98%   99
+meteomonitor/providers/__init__.py         0      0   100%
+meteomonitor/providers/base.py             8      0   100%
+meteomonitor/providers/demo.py            61      0   100%
+meteomonitor/providers/open_meteo.py      76      0   100%
+meteomonitor/repository.py                87      1    99%   108
+meteomonitor/service.py                   79      0   100%
+--------------------------------------------------------------------
+TOTAL                                    641      7    99%
+======================= 622 passed, 1 warning in 23.13s ========================
