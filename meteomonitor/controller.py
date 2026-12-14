@@ -25,6 +25,7 @@ HISTORY_MAX_HOURS = 168  # 7 días, la retención por defecto
 HISTORY_DEFAULT_HOURS = 24
 TEXT_MAX_CHARS = 120
 COORD_DECIMALS = 4  # ~11 m: dos puntos tan cercanos se consideran la misma ciudad
+MAX_DB_ID = 2**63 - 1  # mayor INTEGER de SQLite: un id mayor no puede existir (y SQLite lo rechaza)
 _TIMEZONE_RE = re.compile(r"^[A-Za-z0-9_+\-/]{1,64}$")
 
 
@@ -116,7 +117,7 @@ class DashboardController:
         return jsonify(asdict(saved)), 201
 
     def delete_favorite(self, city_id: int):
-        if not self._service.remove_favorite(city_id):
+        if city_id > MAX_DB_ID or not self._service.remove_favorite(city_id):
             return self._error(f"No existe ninguna ciudad favorita con id {city_id}.", 404)
         return "", 204
 
@@ -151,7 +152,7 @@ class DashboardController:
                 f"El parámetro «hours» debe ser un entero entre {HISTORY_MIN_HOURS} y {HISTORY_MAX_HOURS}.",
                 400,
             )
-        readings = self._service.get_history(city_id, hours)
+        readings = self._service.get_history(city_id, hours) if city_id <= MAX_DB_ID else None
         if readings is None:
             return self._error(f"No existe ninguna ciudad favorita con id {city_id}.", 404)
         return jsonify([self._reading_json(r) for r in readings])
@@ -176,7 +177,7 @@ class DashboardController:
         return jsonify(self._rule_json(rule)), 201
 
     def delete_alert(self, rule_id: int):
-        if not self._service.remove_alert_rule(rule_id):
+        if rule_id > MAX_DB_ID or not self._service.remove_alert_rule(rule_id):
             return self._error(f"No existe ninguna regla de alerta con id {rule_id}.", 404)
         return "", 204
 
@@ -215,6 +216,8 @@ class DashboardController:
         city_id = payload.get("city_id")
         if city_id is not None and (isinstance(city_id, bool) or not isinstance(city_id, int)):
             raise ValueError("El campo «city_id» debe ser un entero (o null para una regla global).")
+        if city_id is not None and abs(city_id) > MAX_DB_ID:
+            raise ValueError(f"No existe ninguna ciudad con id {city_id}.")
         return AlertRule(
             metric=payload["metric"],
             operator=payload["operator"],
